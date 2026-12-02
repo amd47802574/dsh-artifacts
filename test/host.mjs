@@ -346,6 +346,54 @@ res = await drive2('/api/dsh-artifacts.action', {
 check('empty-trash ok', (await res.json()).ok === true)
 check('bin dir gone or empty', !existsSync(BIN) || (await (await drive2('/api/dsh-artifacts.trash', { method: 'GET' })).json()).entries.length === 0)
 
+// 28. batch-trash moves several entries in one call and keeps originals distinct
+let bres = await drive2('/api/dsh-artifacts.action', { method: 'POST', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ action: 'batch-trash', paths: ['big.bin', 'sub/inner.md', 'does-not-exist.txt'] }) })
+let batchBody = await bres.json()
+check('batch-trash ok', bres.status === 200 && batchBody.ok === true && batchBody.moved === 2, JSON.stringify(batchBody))
+check('batch-trash failed carries the missing path', batchBody.failed.length === 1 && batchBody.failed[0].path === 'does-not-exist.txt', JSON.stringify(batchBody.failed))
+check('big.bin gone', !existsSync(join(TMP, 'big.bin')))
+check('sub/inner.md gone', !existsSync(join(TMP, 'sub', 'inner.md')))
+let binEntries = (await (await drive2('/api/dsh-artifacts.trash', { method: 'GET' })).json()).entries
+check('two distinct bin wrappers', binEntries.length === 2, JSON.stringify(binEntries))
+let metaOk = binEntries.length === 2 && binEntries.every((entry) => {
+  const meta = JSON.parse(readFileSync(join(BIN, entry.name, 'meta.json'), 'utf8'))
+  const rel = String(meta.originalRel).split('\\').join('/')
+  return rel === 'big.bin' || rel === 'sub/inner.md'
+})
+check('bin meta originalRel correct', metaOk)
+
+// 29. batch paths must be an array of strings
+bres = await drive2('/api/dsh-artifacts.action', { method: 'POST', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ action: 'batch-trash', paths: 'hello.txt' }) })
+check('batch paths must be an array', bres.status === 400 && (await bres.json()).code === 'invalid', String(bres.status))
+
+// 30. batch-move moves into a subfolder and suffixes same-name collisions
+mkdirSync(join(TMP, 'a'), { recursive: true })
+mkdirSync(join(TMP, 'b'), { recursive: true })
+writeFileSync(join(TMP, 'a', 'dup.txt'), 'aaa')
+writeFileSync(join(TMP, 'b', 'dup.txt'), 'bbb')
+bres = await drive2('/api/dsh-artifacts.action', { method: 'POST', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ action: 'batch-move', paths: ['a/dup.txt', 'b/dup.txt'], to: 'sub' }) })
+batchBody = await bres.json()
+check('batch-move ok', bres.status === 200 && batchBody.moved === 2, JSON.stringify(batchBody))
+check('dup.txt moved', existsSync(join(TMP, 'sub', 'dup.txt')) && readBack(join(TMP, 'sub', 'dup.txt')) === 'aaa')
+check('collision gained " (1)" suffix', existsSync(join(TMP, 'sub', 'dup (1).txt')) && readBack(join(TMP, 'sub', 'dup (1).txt')) === 'bbb')
+
+// 31. batch-move refuses escapes and self-nesting
+bres = await drive2('/api/dsh-artifacts.action', { method: 'POST', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ action: 'batch-move', paths: ['../outside.txt'], to: 'sub' }) })
+batchBody = await bres.json()
+check('batch-move source escape refused', batchBody.ok === true && batchBody.moved === 0
+  && batchBody.failed.length === 1 && batchBody.failed[0].code === 'outside-root', JSON.stringify(batchBody))
+bres = await drive2('/api/dsh-artifacts.action', { method: 'POST', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ action: 'batch-move', paths: ['sub'], to: 'sub' }) })
+batchBody = await bres.json()
+check('folder into itself refused', batchBody.moved === 0 && batchBody.failed.length === 1 && batchBody.failed[0].code === 'invalid', JSON.stringify(batchBody))
+bres = await drive2('/api/dsh-artifacts.action', { method: 'POST', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ action: 'batch-move', paths: ['a/dup.txt'], to: '../evil' }) })
+check('batch-move target escape refused', bres.status === 403 || bres.status === 400, String(bres.status))
+
 rmSync(TMP, { recursive: true, force: true })
 rmSync(OUTSIDE, { force: true })
 rmSync(NEW_ROOT, { recursive: true, force: true })

@@ -55,6 +55,21 @@ window.__ModuleLoader__.load({
       'action.openFolder': '打开所在文件夹',
       'action.toggleCode': '隐藏代码与脚本',
       'action.showCode': '显示代码与脚本',
+      'batch.toggle': '批量管理',
+      'batch.exit': '退出批量',
+      'batch.selected': '已选 {n} 项',
+      'batch.selectAll': '全选',
+      'batch.selectNone': '全不选',
+      'batch.trash': '批量删除',
+      'batch.move': '批量移动',
+      'batch.move.title': '批量移动到…',
+      'batch.move.label': '目标文件夹（相对产物根目录，留空表示根目录）',
+      'batch.confirmTrash': '将把选中的 {n} 项移入回收站，随时可在回收站恢复。',
+      'batch.trashed': '已把 {n} 项移入回收站',
+      'batch.moved': '已移动 {n} 项',
+      'batch.partial': '{n} 项成功，{m} 项失败',
+      'batch.needSelection': '请先勾选要操作的条目',
+      'batch.checkbox': '选中 {name}',
       'hint.codeHidden': '已隐藏 {n} 个代码 / 脚本文件',
       'trash.title': '回收站',
       'trash.open': '回收站',
@@ -163,6 +178,21 @@ window.__ModuleLoader__.load({
       'action.openFolder': 'Open containing folder',
       'action.toggleCode': 'Hide code and scripts',
       'action.showCode': 'Show code and scripts',
+      'batch.toggle': 'Batch manage',
+      'batch.exit': 'Exit batch mode',
+      'batch.selected': '{n} selected',
+      'batch.selectAll': 'Select all',
+      'batch.selectNone': 'Deselect all',
+      'batch.trash': 'Delete selected',
+      'batch.move': 'Move selected',
+      'batch.move.title': 'Move to…',
+      'batch.move.label': 'Target folder (relative to the artifacts root; empty = root)',
+      'batch.confirmTrash': 'The {n} selected entries will be moved to the recycle bin and can be restored any time.',
+      'batch.trashed': '{n} entries moved to the recycle bin',
+      'batch.moved': '{n} entries moved',
+      'batch.partial': '{n} succeeded, {m} failed',
+      'batch.needSelection': 'Select entries first',
+      'batch.checkbox': 'Select {name}',
       'hint.codeHidden': '{n} code / script files hidden',
       'trash.title': 'Recycle bin',
       'trash.open': 'Recycle bin',
@@ -632,6 +662,11 @@ window.__ModuleLoader__.load({
 .dsha-modal-actions{display:flex;justify-content:flex-end;gap:8px}
 .dsha-toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--dsw-alias-toast-bg);color:var(--dsw-alias-toast-label);border-radius:10px;padding:7px 14px;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:120;max-width:80%;white-space:normal;word-break:break-word}
 .dsha-panel-icon-ring{display:block}
+.dsha-batch-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;margin-bottom:12px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:10px}
+.dsha-batch-count{font-weight:600;font-size:12.5px;color:var(--dsw-alias-label-primary)}
+.dsha-batch-check{width:15px;height:15px;accent-color:var(--dsw-alias-brand-primary);cursor:pointer}
+.dsha-card .dsha-batch-check{position:absolute;top:10px;left:10px;z-index:2}
+.dsha-row.dsha-batch-active{grid-template-columns:16px minmax(0,1fr) 92px 132px auto}
 `
 
     // --- shared bits --------------------------------------------------------------
@@ -754,10 +789,11 @@ window.__ModuleLoader__.load({
     }
 
     function Card(props) {
-      const { entry, path, t, onNavigate, onPreview, onOpen, onReveal, onRename, onDelete } = props
+      const { entry, path, t, onNavigate, onPreview, onOpen, onReveal, onRename, onDelete, batchMode, selected, onToggle } = props
       const kind = kindOf(entry)
       const art = KIND_ART[kind]
       const child = path ? `${path}/${entry.name}` : entry.name
+      const isSelected = selected.has(child)
       const isImage = kind === 'image'
       return jsxs('div', {
         className: `dsha-card${entry.hidden ? ' dsha-entry-hidden' : ''}`,
@@ -765,14 +801,21 @@ window.__ModuleLoader__.load({
         tabIndex: 0,
         'aria-label': `${entry.name} (${entry.type === 'directory' ? 'DIR' : formatSize(entry.size)})`,
         style: { '--dsha-glow': art.glow, '--dsha-chip': art.chip },
-        onClick: () => activate(entry, kind, { onNavigate, onPreview, onOpen }, child),
+        onClick: () => (batchMode ? onToggle(child) : activate(entry, kind, { onNavigate, onPreview, onOpen }, child)),
         onKeyDown: (event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault()
-            activate(entry, kind, { onNavigate, onPreview, onOpen }, child)
+            if (batchMode) onToggle(child)
+            else activate(entry, kind, { onNavigate, onPreview, onOpen }, child)
           }
         },
         children: [
+          batchMode ? jsx('input', {
+            type: 'checkbox', className: 'dsha-batch-check', checked: isSelected,
+            'aria-label': interpolate(t('batch.checkbox'), { name: entry.name }),
+            onClick: (event) => event.stopPropagation(),
+            onChange: () => onToggle(child),
+          }) : null,
           jsxs('div', {
             className: 'dsha-card-thumb',
             'data-kind': kind,
@@ -809,23 +852,31 @@ window.__ModuleLoader__.load({
     }
 
     function ListRow(props) {
-      const { entry, path, t, onNavigate, onPreview, onOpen, onReveal, onRename, onDelete } = props
+      const { entry, path, t, onNavigate, onPreview, onOpen, onReveal, onRename, onDelete, batchMode, selected, onToggle } = props
       const kind = kindOf(entry)
       const art = KIND_ART[kind]
       const child = path ? `${path}/${entry.name}` : entry.name
+      const isSelected = selected.has(child)
       return jsxs('div', {
-        className: `dsha-row${entry.hidden ? ' dsha-entry-hidden' : ''}`,
+        className: `dsha-row${entry.hidden ? ' dsha-entry-hidden' : ''}${batchMode ? ' dsha-batch-active' : ''}`,
         role: 'button',
         tabIndex: 0,
         style: { '--dsha-glow': art.glow },
-        onClick: () => activate(entry, kind, { onNavigate, onPreview, onOpen }, child),
+        onClick: () => (batchMode ? onToggle(child) : activate(entry, kind, { onNavigate, onPreview, onOpen }, child)),
         onKeyDown: (event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault()
-            activate(entry, kind, { onNavigate, onPreview, onOpen }, child)
+            if (batchMode) onToggle(child)
+            else activate(entry, kind, { onNavigate, onPreview, onOpen }, child)
           }
         },
         children: [
+          batchMode ? jsx('input', {
+            type: 'checkbox', className: 'dsha-batch-check', checked: isSelected,
+            'aria-label': interpolate(t('batch.checkbox'), { name: entry.name }),
+            onClick: (event) => event.stopPropagation(),
+            onChange: () => onToggle(child),
+          }) : null,
           jsxs('div', { className: 'dsha-row-name', children: [
             jsx('span', { className: 'dsha-row-glyph', style: { background: art.glow }, children: art.emoji }),
             jsxs('span', { className: 'dsha-row-title', children: [
@@ -858,24 +909,32 @@ window.__ModuleLoader__.load({
 
     /** One search hit: like a list row, plus the folder it lives in. */
     function SearchRow(props) {
-      const { result, t, onNavigate, onPreview, onOpen, onReveal, onRename, onDelete } = props
+      const { result, t, onNavigate, onPreview, onOpen, onReveal, onRename, onDelete, batchMode, selected, onToggle } = props
       const entry = { name: result.name, type: result.type, size: result.size, mtimeMs: result.mtimeMs, hidden: result.hidden }
       const kind = kindOf(entry)
       const art = KIND_ART[kind]
+      const isSelected = selected.has(result.path)
       const { parent } = splitPath(result.path)
       return jsxs('div', {
-        className: `dsha-row${entry.hidden ? ' dsha-entry-hidden' : ''}`,
+        className: `dsha-row${entry.hidden ? ' dsha-entry-hidden' : ''}${batchMode ? ' dsha-batch-active' : ''}`,
         role: 'button',
         tabIndex: 0,
         style: { '--dsha-glow': art.glow },
-        onClick: () => activate(entry, kind, { onNavigate, onPreview, onOpen }, result.path),
+        onClick: () => (batchMode ? onToggle(result.path) : activate(entry, kind, { onNavigate, onPreview, onOpen }, result.path)),
         onKeyDown: (event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault()
-            activate(entry, kind, { onNavigate, onPreview, onOpen }, result.path)
+            if (batchMode) onToggle(result.path)
+            else activate(entry, kind, { onNavigate, onPreview, onOpen }, result.path)
           }
         },
         children: [
+          batchMode ? jsx('input', {
+            type: 'checkbox', className: 'dsha-batch-check', checked: isSelected,
+            'aria-label': interpolate(t('batch.checkbox'), { name: result.name }),
+            onClick: (event) => event.stopPropagation(),
+            onChange: () => onToggle(result.path),
+          }) : null,
           jsxs('div', { className: 'dsha-row-name', children: [
             jsx('span', { className: 'dsha-row-glyph', style: { background: art.glow }, children: art.emoji }),
             jsxs('span', { className: 'dsha-row-title', children: [
@@ -1100,6 +1159,8 @@ window.__ModuleLoader__.load({
       const [preview, setPreview] = useState(null)
       const [dialog, setDialog] = useState(null)
       const [notice, setNotice] = useState(null)
+      const [batchMode, setBatchMode] = useState(false)
+      const [selected, setSelected] = useState(() => new Set())
       const noticeTimer = useRef(null)
       const pathRef = useRef('')
       const searchRef = useRef('')
@@ -1224,6 +1285,7 @@ window.__ModuleLoader__.load({
         setFilter('')
         setSearch(null)
         setPath(target)
+        setSelected(new Set())
         void load(target)
       }, [load])
 
@@ -1373,6 +1435,81 @@ window.__ModuleLoader__.load({
 
       const dismissDialog = useCallback(() => setDialog(null), [])
 
+      // --- batch management ----------
+
+      const toggleBatch = useCallback(() => {
+        setBatchMode((mode) => !mode)
+        setSelected(new Set())
+      }, [])
+
+      const toggleSelected = useCallback((childPath) => {
+        setSelected((prev) => {
+          const next = new Set(prev)
+          if (next.has(childPath)) next.delete(childPath)
+          else next.add(childPath)
+          return next
+        })
+      }, [])
+
+      const selectAllVisible = useCallback(() => {
+        setSelected(new Set(visiblePaths))
+      }, [visiblePaths])
+
+      const selectNone = useCallback(() => {
+        setSelected(new Set())
+      }, [])
+
+      const selectedPaths = useMemo(() => [...selected].sort(), [selected])
+
+      const runBatch = useCallback(async (payload, doneMsg) => {
+        const result = await postAction(payload)
+        const moved = Number(result?.moved ?? 0)
+        const failedCount = Array.isArray(result?.failed) ? result.failed.length : 0
+        showToast(failedCount > 0 ? interpolate(t('batch.partial'), { n: moved, m: failedCount }) : interpolate(doneMsg, { n: moved }))
+        setSelected(new Set())
+        if (searchRef.current !== '') void runSearch(searchRef.current)
+        void load(pathRef.current)
+        return result
+      }, [postAction, t, showToast, runSearch, load])
+
+      const batchTrash = useCallback(() => {
+        if (selectedPaths.length === 0) {
+          showToast(t('batch.needSelection'))
+          return
+        }
+        setDialog({ kind: 'batch-trash', count: selectedPaths.length, paths: selectedPaths })
+      }, [selectedPaths, t, showToast])
+
+      const askBatchMove = useCallback(() => {
+        if (selectedPaths.length === 0) {
+          showToast(t('batch.needSelection'))
+          return
+        }
+        setDialog({ kind: 'batch-move' })
+      }, [selectedPaths, t, showToast])
+
+      const confirmBatchMove = useCallback(async (value) => {
+        const target = String(value ?? '').trim().replace(/^[/\\]+/u, '').replace(/[/\\]+$/u, '')
+        if (/(^|[/\\])\.\.([/\\]|$)/u.test(target)) {
+          showToast(t('error.code.outside-root'))
+          return
+        }
+        try {
+          await runBatch({ action: 'batch-move', paths: selectedPaths, to: target }, t('batch.moved'))
+          setDialog(null)
+        } catch (cause) {
+          reportFailure(cause)
+        }
+      }, [selectedPaths, t, showToast, runBatch, reportFailure])
+
+      const visiblePaths = useMemo(() => {
+        if (searchActive) {
+          const resultsRaw = search?.results ?? []
+          return (hideCode ? resultsRaw.filter((result) => !isTransientFile(result)) : resultsRaw).map((result) => result.path)
+        }
+        return entries.map((entry) => (path ? `${path}/${entry.name}` : entry.name))
+      }, [searchActive, search, hideCode, entries, path])
+
       const confirmDialog = useCallback(async (value) => {
         const current = dialog
         if (current === null) return
@@ -1393,6 +1530,8 @@ window.__ModuleLoader__.load({
           } else if (current.kind === 'trash') {
             await postAction({ action: 'trash', path: current.path })
             showToast(interpolate(t('confirm.trash.title'), { }) + '：' + current.entry.name)
+          } else if (current.kind === 'batch-trash') {
+            await runBatch({ action: 'batch-trash', paths: current.paths }, t('batch.trashed'))
           }
           setDialog(null)
           if (searchRef.current !== '') void runSearch(searchRef.current)
@@ -1400,7 +1539,7 @@ window.__ModuleLoader__.load({
         } catch (cause) {
           reportFailure(cause)
         }
-      }, [dialog, t, showToast, reportFailure, load, runSearch])
+      }, [dialog, t, showToast, reportFailure, load, runSearch, runBatch])
 
       const crumbs = useMemo(() => {
         const parts = path === '' ? [] : path.split('/')
@@ -1411,7 +1550,7 @@ window.__ModuleLoader__.load({
         return acc
       }, [path])
 
-      const shared = { t, onNavigate: navigate, onPreview: previewEntry, onOpen: openEntry, onReveal: revealEntry, onRename: askRename, onDelete: askDelete }
+      const shared = { t, onNavigate: navigate, onPreview: previewEntry, onOpen: openEntry, onReveal: revealEntry, onRename: askRename, onDelete: askDelete, batchMode, selected, onToggle: toggleSelected }
       const parentTarget = listing?.parent ?? ''
 
       return jsxs('div', { className: 'dsha-root', children: [
@@ -1426,6 +1565,13 @@ window.__ModuleLoader__.load({
             jsxs('div', { className: 'dsha-header-actions', children: [
               jsx('button', { className: 'dsha-btn', onClick: askSettings, title: t('settings.title'), 'aria-label': t('settings.title'), children: '⚙' }),
               jsx('button', { className: 'dsha-btn', onClick: openTrash, title: t('trash.open'), 'aria-label': t('trash.open'), children: '🗑' }),
+              jsx('button', {
+                className: 'dsha-btn', onClick: toggleBatch,
+                title: batchMode ? t('batch.exit') : t('batch.toggle'),
+                'aria-label': batchMode ? t('batch.exit') : t('batch.toggle'),
+                'aria-pressed': batchMode,
+                children: batchMode ? '✅ 退出批量' : '☑ 批量管理',
+              }),
               jsx('button', {
                 className: 'dsha-btn', onClick: () => changeHideCode(!hideCode),
                 title: hideCode ? t('action.showCode') : t('action.toggleCode'),
@@ -1475,6 +1621,14 @@ window.__ModuleLoader__.load({
           ] }),
         ] }),
         jsxs('div', { className: 'dsha-body', children: [
+          batchMode && !trashOpen ? jsxs('div', { className: 'dsha-batch-bar', children: [
+            jsx('span', { className: 'dsha-batch-count', children: interpolate(t('batch.selected'), { n: selected.size }) }),
+            jsx('button', { className: 'dsha-btn', onClick: selectAllVisible, children: t('batch.selectAll') }),
+            jsx('button', { className: 'dsha-btn', onClick: selectNone, children: t('batch.selectNone') }),
+            jsx('button', { className: 'dsha-btn dsha-btn-danger', onClick: batchTrash, children: `🗑 ${t('batch.trash')}` }),
+            jsx('button', { className: 'dsha-btn', onClick: askBatchMove, children: `📦 ${t('batch.move')}` }),
+            jsx('button', { className: 'dsha-btn', style: { marginLeft: 'auto' }, onClick: toggleBatch, children: t('batch.exit') }),
+          ] }) : null,
           (() => {
             if (trashOpen) {
               return jsxs(Fragment, {
@@ -1668,6 +1822,24 @@ window.__ModuleLoader__.load({
               ] }),
             ],
           }),
+        }) : null,
+        dialog?.kind === 'batch-trash' ? jsx(Modal, {
+          title: `🗑 ${t('batch.trash')}`, danger: false, onDismiss: dismissDialog,
+          autoFocusSelector: '.dsha-btn-danger',
+          children: jsxs(Fragment, {
+            children: [
+              jsx('div', { className: 'dsha-modal-body', children: interpolate(t('batch.confirmTrash'), { n: dialog.count }) }),
+              jsxs('div', { className: 'dsha-modal-actions', children: [
+                jsx('button', { className: 'dsha-btn', onClick: dismissDialog, children: t('action.cancel') }),
+                jsx('button', { className: 'dsha-btn dsha-btn-danger', onClick: () => void confirmDialog(), children: `🗑 ${t('batch.trash')}` }),
+              ] }),
+            ],
+          }),
+        }) : null,
+        dialog?.kind === 'batch-move' ? jsx(NameFormModal, {
+          key: 'batch-move',
+          title: `📦 ${t('batch.move.title')}`, label: t('batch.move.label'), initial: '',
+          confirmLabel: t('action.confirm'), onConfirm: confirmBatchMove, onDismiss: dismissDialog,
         }) : null,
         notice !== null ? jsx('div', { className: 'dsha-toast', role: 'status', children: notice }) : null,
       ] })

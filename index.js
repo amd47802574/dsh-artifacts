@@ -48,6 +48,9 @@ const MAX_FILE_BYTES = 128 * 1024 * 1024
 /** How many entries get their stat in one parallel batch. */
 const STAT_BATCH = 64
 
+/** One batch action may carry at most this many paths. */
+const MAX_BATCH = 500
+
 /** Extension -> content-type for the preview route. */
 const CONTENT_TYPES = {
   '.png': 'image/png',
@@ -523,7 +526,7 @@ async function listTrash(root) {
  * drop a meta file recording where it came from. The entry must not already be
  * inside the bin, and the bin itself can never be binned.
  */
-async function trashEntry(root, target) {
+async function trashEntry(root, target, stampOffset = 0) {
   const trash = trashDirOf(root)
   const real = await ensureInsideReal(root, target)
   const trashReal = await realpath(root).then((r) => join(r, TRASH_DIRNAME))
@@ -534,7 +537,7 @@ async function trashEntry(root, target) {
   if (originalRel === undefined) throw new ArtifactsError(403, 'outside-root', 'path escapes the artifacts root')
   if (originalRel === '') throw new ArtifactsError(400, 'invalid', 'the artifacts root itself cannot be deleted')
   await mkdir(trash, { recursive: true })
-  const stamped = `${Date.now()}-${basename(real)}`
+  const stamped = `${Date.now() + stampOffset}-${basename(real)}`
   // Every bin entry is a wrapper directory: `<stamp>-<name>/<payload>` plus a
   // meta file beside the payload. A plain rename would make file entries and
   // directory entries structurally different, and a file entry would have
@@ -623,6 +626,42 @@ async function restoreEntry(root, target) {
   return { ok: true, action: 'restore', path: relativeInside(root, destination) }
 }
 
+/** Read the `paths` array out of a batch action body, rejecting anything else. */
+function pathListFromBody(body) {
+  const raw = body.paths
+  if (!Array.isArray(raw)) throw new ArtifactsError(400, 'invalid', 'the paths field must be an array of relative paths')
+  if (raw.length > MAX_BATCH) throw new ArtifactsError(400, 'invalid', `a batch may carry at most ${MAX_BATCH} paths`)
+  const paths = []
+  for (const item of raw) {
+    if (typeof item !== 'string') throw new ArtifactsError(400, 'invalid', 'every path must be a string')
+    const trimmed = item.trim()
+    if (trimmed === '') throw new ArtifactsError(400, 'invalid', 'paths must not be empty')
+    paths.push(trimmed)
+  }
+  if (paths.length === 0) throw new ArtifactsError(400, 'invalid', 'the paths array must not be empty')
+  return paths
+}
+
+/** Move one entry into a destination folder, suffixing " (n)" onto name collisions. */
+async function moveEntryInto(sourceReal, destinationDir) {
+  const name = basename(sourceReal)
+  let destination = join(destinationDir, name)
+  if (existsSync(destination)) {
+    const dot = name.lastIndexOf('.')
+    const stem = dot > 0 ? name.slice(0, dot) : name
+    const ext = dot > 0 ? name.slice(dot) : ''
+    let suffix = 1
+    while (existsSync(join(destinationDir, `${stem} (${suffix})${ext}`))) suffix += 1
+    destination = join(destinationDir, `${stem} (${suffix})${ext}`)
+  }
+  try {
+    await rename(sourceReal, destination)
+  } catch (error) {
+    rethrowMapped(error)
+  }
+  return destination
+}
+
 /** Apply one management action from the browser half. */
 async function applyAction(root, body) {
   const action = typeof body.action === 'string' ? body.action : ''
@@ -701,6 +740,54 @@ async function applyAction(root, body) {
         rethrowMapped(error)
       }
       return { ok: true, action }
+    }
+    case 'batch-trash': {
+      const paths = pathListFromBody(body)
+      const failed = []
+      let moved = 0
+      for (let index = 0; index < paths.length; index += 1) {
+        try {
+          await trashEntry(root, confinedPath(root, paths[index]), index)
+          moved += 1
+        } catch (error) {
+          failed.push({
+            path: paths[index],
+            code: error instanceof ArtifactsError ? error.code : 'internal',
+            message: error instanceof Error ? error.message : String(error),
+          })
+        }
+      }
+      return { ok: true, action, moved, failed }
+    }
+    case 'batch-move': {
+      const paths = pathListFromBody(body)
+      const toRaw = typeof body.to === 'string' ? body.to : ''
+      const targetDir = await ensureInsideReal(root, confinedPath(root, toRaw))
+      const dirStat = await stat(targetDir)
+      if (!dirStat.isDirectory()) throw new ArtifactsError(400, 'not-a-directory', 'the destination must be an existing directory')
+      const rootReal = await realpath(root)
+      const failed = []
+      const destinations = []
+      let moved = 0
+      for (const raw of paths) {
+        try {
+          const sourceReal = await ensureInsideReal(root, confinedPath(root, raw))
+          if (sourceReal === rootReal) throw new ArtifactsError(400, 'invalid', 'the artifacts root itself cannot be moved')
+          if (sourceReal === targetDir || targetDir.startsWith(sourceReal + sep)) {
+            throw new ArtifactsError(400, 'invalid', 'a folder cannot be moved into itself or its own subtree')
+          }
+          const destination = await moveEntryInto(sourceReal, targetDir)
+          destinations.push(relativeInside(root, destination))
+          moved += 1
+        } catch (error) {
+          failed.push({
+            path: raw,
+            code: error instanceof ArtifactsError ? error.code : 'internal',
+            message: error instanceof Error ? error.message : String(error),
+          })
+        }
+      }
+      return { ok: true, action, moved, paths: destinations, failed }
     }
     default:
       throw new ArtifactsError(400, 'unknown-action', `unknown action ${JSON.stringify(action)}`)
