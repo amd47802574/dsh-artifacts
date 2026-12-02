@@ -41,14 +41,6 @@
 2. **环境变量**：`DSH_ARTIFACTS_ROOT`。
 3. **默认值**：`~/.dsh/artifacts`（首次启动自动创建）。
 
-也可以直接在自己的补丁层（`cordis.patch.yml`）加一行按 id 覆盖：
-
-```yaml
-- id: dsh-artifacts
-  config:
-    root: 'D:\我的产物'
-```
-
 ## 推荐：先设产物目录，再给 DSH 加一条全局规则
 
 为了统一管理 DSH 运行时所产生的文件，建议装好后做两步：
