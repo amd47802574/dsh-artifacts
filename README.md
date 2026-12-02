@@ -31,8 +31,11 @@
 
 ## 安装
 
-本插件随 profile 安装（**Plugins** > Add plugin 指向本目录，或 `plugin_manager install_bundle`），安装后重启 DSH 即生效。
+**方式 1：手动安装**（**Plugins** > Add plugin 指向本插件目录，或 `plugin_manager install_bundle`，安装后重启 DSH 生效），具体步骤见图：
 
+![插件安装步骤](assets/dsh插件安装步骤.png)
+
+**方式 2：插件市场安装**：在插件市场里搜索 `dsh-artifacts`，一键安装即可。
 ## 配置（产物根目录）
 
 三种方式，按优先级排列：
