@@ -1,6 +1,7 @@
 # dsh-artifacts bundle patch: inserts the plugin row into the profile roster.
 #
-# The entry name is the BARE package name on purpose: the client-module scanner
+# The entry name is the bare package specifier on purpose — the npm name of this
+# package (scoped since 1.5.2: @amd47802574/dsh-artifacts). The client-module scanner
 # treats it as a package specifier, so a subpath entry would be cached as
 # "not a client package" and the browser half would silently never load.
 #
@@ -17,4 +18,4 @@
 #     root: 'D:\some\folder'
 - insert:
     - id: dsh-artifacts
-      name: 'dsh-artifacts'
+      name: '@amd47802574/dsh-artifacts'
