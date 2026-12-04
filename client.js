@@ -103,6 +103,9 @@ window.__ModuleLoader__.load({
       'search.empty.hint': '换个关键词试试；搜索覆盖产物库的全部子目录',
       'search.hint.truncated': '结果较多，仅显示前 {n} 条',
       'search.hint.scanned': '已扫描 {n} 项',
+      'column.name': '名称',
+      'column.size': '大小',
+      'column.mtime': '修改时间',
       'sort.label': '排序',
       'sort.mtime': '按时间',
       'sort.name': '按名称',
@@ -235,6 +238,9 @@ window.__ModuleLoader__.load({
       'search.empty.hint': 'Try another keyword; the search covers every subdirectory',
       'search.hint.truncated': 'Showing the first {n} matches',
       'search.hint.scanned': '{n} entries scanned',
+      'column.name': 'Name',
+      'column.size': 'Size',
+      'column.mtime': 'Modified',
       'sort.label': 'Sort',
       'sort.mtime': 'By time',
       'sort.name': 'By name',
@@ -622,6 +628,7 @@ window.__ModuleLoader__.load({
 .dsha-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}
 .dsha-btn:active{transform:translateY(1px)}
 .dsha-btn[disabled]{opacity:.5;cursor:default;pointer-events:none}
+.dsha-btn-icon{width:30px;padding-left:0;padding-right:0;justify-content:center;flex:none}
 .dsha-btn-danger{border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary);background:transparent}
 .dsha-btn-danger:hover{background:var(--dsw-alias-interactive-bg-hover-danger)}
 .dsha-btn-primary{background:linear-gradient(135deg,#6366f1,#8b5cf6);border-color:transparent;color:#fff}
@@ -636,8 +643,10 @@ window.__ModuleLoader__.load({
 .dsha-crumb:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .dsha-crumb[data-current=true]{color:var(--dsw-alias-label-primary);font-weight:600;background:var(--dsw-alias-bg-layer-2)}
 .dsha-crumb-sep{color:var(--dsw-alias-label-tertiary);font-size:11px}
-.dsha-filter{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);border-radius:8px;padding:5px 10px;font-size:12px;width:180px;outline:none}
-.dsha-filter:focus{border-color:var(--dsw-alias-brand-primary)}
+.dsha-searchbox{display:flex;align-items:center;gap:6px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);border-radius:8px;padding:0 10px;transition:border-color .15s ease;flex:none}
+.dsha-searchbox:focus-within{border-color:var(--dsw-alias-brand-primary)}
+.dsha-searchbox-icon{color:var(--dsw-alias-label-tertiary);font-size:12px;flex:none}
+.dsha-filter{border:0;background:transparent;color:var(--dsw-alias-label-primary);padding:5px 0;font-size:12px;width:200px;outline:none}
 .dsha-select{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);border-radius:8px;padding:5px 6px;font-size:12px;outline:none;cursor:pointer}
 .dsha-body{flex:1;min-height:0;overflow:auto;padding:14px 18px 22px}
 .dsha-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:14px}
@@ -660,7 +669,7 @@ window.__ModuleLoader__.load({
 .dsha-card-thumb-glow{position:absolute;left:10px;top:10px;width:26px;height:26px;border-radius:8px;background:var(--dsha-glow);display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,.18)}
 .dsha-card-thumb[data-has-preview=true]>span{display:none}
 .dsha-card-body{padding:8px 10px 10px;display:flex;flex-direction:column;gap:3px;min-width:0}
-.dsha-card-name{font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsha-card-name{font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-primary);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35;min-height:2.7em;word-break:break-all}
 .dsha-card-meta{display:flex;gap:8px;font-size:11px;color:var(--dsw-alias-label-tertiary)}
 .dsha-card-meta .dsha-kind-dot{width:8px;height:8px;border-radius:50%;background:var(--dsha-chip);align-self:center;flex:none}
 .dsha-card-actions{position:absolute;top:8px;right:8px;display:none;gap:4px}
@@ -668,16 +677,18 @@ window.__ModuleLoader__.load({
 .dsha-icon-btn{appearance:none;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);border-radius:7px;width:24px;height:24px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
 .dsha-icon-btn:hover,.dsha-icon-btn:focus-visible{background:var(--dsw-alias-interactive-bg-hover);outline:none;border-color:var(--dsw-alias-brand-primary)}
 .dsha-icon-btn[data-danger=true]:hover{color:var(--dsw-alias-state-error-primary);border-color:var(--dsw-alias-state-error-primary)}
-.dsha-list{display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;overflow:hidden;background:var(--dsw-alias-bg-layer-1)}
+.dsha-list{display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;overflow:clip;background:var(--dsw-alias-bg-layer-1)}
 .dsha-row{display:grid;grid-template-columns:minmax(0,1fr) 92px 132px auto;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--dsw-alias-border-l1);cursor:pointer;transition:background .12s ease}
 .dsha-row:last-child{border-bottom:0}
 .dsha-row:hover,.dsha-row:focus-visible{background:var(--dsw-alias-interactive-bg-hover);outline:none}
-.dsha-row-head{cursor:default;color:var(--dsw-alias-label-tertiary);font-size:11px;background:var(--dsw-alias-bg-layer-2);border-bottom:1px solid var(--dsw-alias-border-l1)}
+.dsha-row-head{cursor:default;color:var(--dsw-alias-label-tertiary);font-size:11px;background:var(--dsw-alias-bg-layer-2);border-bottom:1px solid var(--dsw-alias-border-l1);position:sticky;top:0;z-index:3}
 .dsha-row-head:hover{background:var(--dsw-alias-bg-layer-2)}
+.dsha-num-right{text-align:right;font-variant-numeric:tabular-nums}
+.dsha-row-dim{color:var(--dsw-alias-label-tertiary)}
 .dsha-row-name{display:flex;align-items:center;gap:9px;min-width:0}
 .dsha-row-glyph{width:26px;height:26px;border-radius:8px;background:var(--dsha-glow);display:flex;align-items:center;justify-content:center;font-size:13px;flex:none;box-shadow:0 1px 4px rgba(0,0,0,.16)}
 .dsha-row-title{display:flex;flex-direction:column;min-width:0}
-.dsha-row-name-text{font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsha-row-name-text{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsha-row-kind{font-size:10.5px;color:var(--dsw-alias-label-tertiary)}
 .dsha-row-num{font-size:11.5px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .dsha-row-actions{display:flex;gap:4px;opacity:.25;transition:opacity .12s ease}
@@ -939,7 +950,7 @@ window.__ModuleLoader__.load({
               jsx('span', { className: 'dsha-row-kind', children: entry.type === 'directory' ? 'DIR' : entry.name.includes('.') ? entry.name.slice(entry.name.lastIndexOf('.') + 1).toUpperCase() : '—' }),
             ] }),
           ] }),
-          jsx('div', { className: 'dsha-row-num', children: entry.type === 'directory' ? '—' : formatSize(entry.size) }),
+          jsx('div', { className: 'dsha-row-num dsha-num-right', children: entry.type === 'directory' ? jsx('span', { className: 'dsha-row-dim', children: '—' }) : formatSize(entry.size) }),
           jsx('div', { className: 'dsha-row-num', children: formatTime(entry.mtimeMs) }),
           jsx('div', {
             className: 'dsha-row-actions',
@@ -1003,7 +1014,7 @@ window.__ModuleLoader__.load({
               }),
             ] }),
           ] }),
-          jsx('div', { className: 'dsha-row-num', children: entry.type === 'directory' ? '—' : formatSize(entry.size) }),
+          jsx('div', { className: 'dsha-row-num dsha-num-right', children: entry.type === 'directory' ? jsx('span', { className: 'dsha-row-dim', children: '—' }) : formatSize(entry.size) }),
           jsx('div', { className: 'dsha-row-num', children: formatTime(entry.mtimeMs) }),
           jsx('div', {
             className: 'dsha-row-actions',
@@ -1667,23 +1678,23 @@ window.__ModuleLoader__.load({
                     ],
                   })
                 : null,
-              jsx('button', { className: 'dsha-btn', onClick: askSettings, title: t('settings.title'), 'aria-label': t('settings.title'), children: '⚙' }),
-              jsx('button', { className: 'dsha-btn', onClick: openTrash, title: t('trash.open'), 'aria-label': t('trash.open'), children: '🗑' }),
+              jsx('button', { className: 'dsha-btn dsha-btn-icon', onClick: askSettings, title: t('settings.title'), 'aria-label': t('settings.title'), children: '⚙' }),
+              jsx('button', { className: 'dsha-btn dsha-btn-icon', onClick: openTrash, title: t('trash.open'), 'aria-label': t('trash.open'), children: '🗑' }),
               jsx('button', {
                 className: 'dsha-btn', onClick: toggleBatch,
                 title: batchMode ? t('batch.exit') : t('batch.toggle'),
                 'aria-label': batchMode ? t('batch.exit') : t('batch.toggle'),
                 'aria-pressed': batchMode,
-                children: batchMode ? '✅ 退出批量' : '☑ 批量管理',
+                children: batchMode ? `✅ ${t('batch.exit')}` : `☑ ${t('batch.toggle')}`,
               }),
               jsx('button', {
                 className: 'dsha-btn', onClick: () => changeHideCode(!hideCode),
                 title: hideCode ? t('action.showCode') : t('action.toggleCode'),
                 'aria-pressed': hideCode,
-                children: hideCode ? '🙈 代码已隐藏' : '🙈 隐藏代码',
+                children: hideCode ? `🙈 ${t('action.showCode')}` : `🙈 ${t('action.toggleCode')}`,
               }),
-              jsx('button', { className: 'dsha-btn', onClick: askMkdir, children: `📁 ${t('action.mkdir')}` }),
-              jsx('button', { className: 'dsha-btn', onClick: () => void load(pathRef.current), disabled: loading, children: `⟳ ${t('action.refresh')}` }),
+              jsx('button', { className: 'dsha-btn dsha-btn-primary', onClick: askMkdir, children: `📁 ${t('action.mkdir')}` }),
+              jsx('button', { className: 'dsha-btn dsha-btn-icon', onClick: () => void load(pathRef.current), disabled: loading, title: t('action.refresh'), 'aria-label': t('action.refresh'), children: '⟳' }),
               jsx('div', { className: 'dsha-segment', role: 'group', 'aria-label': t('panel.view'), children: [
                 jsx('button', { 'data-active': view === 'card', 'aria-pressed': view === 'card', onClick: () => changeView('card'), children: `🗂 ${t('view.card')}` }),
                 jsx('button', { 'data-active': view === 'list', 'aria-pressed': view === 'list', onClick: () => changeView('list'), children: `📝 ${t('view.list')}` }),
@@ -1692,7 +1703,7 @@ window.__ModuleLoader__.load({
           ] }),
           jsxs('div', { className: 'dsha-crumb-row', children: [
             jsx('button', {
-              className: 'dsha-btn', onClick: () => navigate(parentTarget), disabled: path === '' || parentTarget === path,
+              className: 'dsha-btn dsha-btn-icon', onClick: () => navigate(parentTarget), disabled: path === '' || parentTarget === path,
               title: t('action.up'), 'aria-label': t('action.up'), children: '⬆',
             }),
             jsxs('div', { className: 'dsha-crumbs', children: [
@@ -1708,11 +1719,20 @@ window.__ModuleLoader__.load({
                 }),
               ] }, crumb.path)),
             ] }),
-            jsx('input', {
-              className: 'dsha-filter', value: filter, placeholder: t('filter.placeholder'),
-              'aria-label': t('filter.label'),
-              onChange: (event) => setFilter(event.target.value),
-            }),
+            jsxs('div', { className: 'dsha-stats', children: [
+              jsx('span', { className: 'dsha-stat-pill', children: `📁 ${interpolate(t('stat.folders'), { n: stats.folders })}` }),
+              jsx('span', { className: 'dsha-stat-pill', children: `📄 ${interpolate(t('stat.files'), { n: stats.files })}` }),
+              stats.files > 0 ? jsx('span', { className: 'dsha-stat-pill', children: `⚖️ ${interpolate(t('stat.size'), { size: formatSize(stats.bytes) })}` }) : null,
+            ] }),
+            jsxs('div', { className: 'dsha-searchbox', children: [
+              jsx('span', { className: 'dsha-searchbox-icon', children: '🔍' }),
+              jsx('input', {
+                className: 'dsha-filter', value: filter, placeholder: t('filter.placeholder'),
+                'aria-label': t('filter.label'),
+                onChange: (event) => setFilter(event.target.value),
+                onKeyDown: (event) => { if (event.key === 'Escape' && filter !== '') setFilter('') },
+              }),
+            ] }),
             jsx('select', {
               className: 'dsha-select', value: sortMode, 'aria-label': t('sort.label'),
               onChange: (event) => changeSort(event.target.value),
@@ -1867,18 +1887,14 @@ window.__ModuleLoader__.load({
             }
             return jsxs(Fragment, {
               children: [
-                jsxs('div', { className: 'dsha-stats', style: { marginBottom: 12 }, children: [
-                  jsx('span', { className: 'dsha-stat-pill', children: `📁 ${interpolate(t('stat.folders'), { n: stats.folders })}` }),
-                  jsx('span', { className: 'dsha-stat-pill', children: `📄 ${interpolate(t('stat.files'), { n: stats.files })}` }),
-                  stats.files > 0 ? jsx('span', { className: 'dsha-stat-pill', children: `⚖️ ${interpolate(t('stat.size'), { size: formatSize(stats.bytes) })}` }) : null,
-                ] }),
                 view === 'card'
                   ? jsx('div', { className: 'dsha-grid', children: entries.map((entry) => jsx(Card, { entry, path, ...shared }, entry.name)) })
                   : jsxs('div', { className: 'dsha-list', children: [
-                      jsxs('div', { className: 'dsha-row dsha-row-head', children: [
-                        jsx('div', { children: t('sort.name') }),
-                        jsx('div', { children: t('sort.size') }),
-                        jsx('div', { children: t('sort.mtime') }),
+                      jsxs('div', { className: `dsha-row dsha-row-head${batchMode ? ' dsha-batch-active' : ''}`, children: [
+                        batchMode ? jsx('div', {}) : null,
+                        jsx('div', { children: t('column.name') }),
+                        jsx('div', { className: 'dsha-num-right', children: t('column.size') }),
+                        jsx('div', { children: t('column.mtime') }),
                         jsx('div', {}),
                       ] }),
                       entries.map((entry) => jsx(ListRow, { entry, path, ...shared }, entry.name)),
