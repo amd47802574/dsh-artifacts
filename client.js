@@ -9,8 +9,13 @@
 // `.list` for directory levels, `.file` for previews, `.action` for management.
 // Chrome styling uses only `--dsw-alias-*` theme tokens; the vivid gradients on
 // cards are artwork and carry their own colors on purpose.
+// The registration id MUST equal the npm package name verbatim: the client
+// module scanner keys the boot-graph row by the loader row's resolved package
+// name, and a scoped package (@amd47802574/dsh-artifacts) produces a scoped row id.
+// A bare id registers under a key the loader never looks up, so the entry
+// loads "without registering" and the sidebar slot never activates.
 window.__ModuleLoader__.load({
-  id: 'dsh-artifacts',
+  id: '@amd47802574/dsh-artifacts',
   factory: (require) => {
     var module = { exports: {} }
     var exports = module.exports
