@@ -1456,6 +1456,14 @@ window.__ModuleLoader__.load({
         })
       }, [])
 
+      const visiblePaths = useMemo(() => {
+        if (searchActive) {
+          const resultsRaw = search?.results ?? []
+          return (hideCode ? resultsRaw.filter((result) => !isTransientFile(result)) : resultsRaw).map((result) => result.path)
+        }
+        return entries.map((entry) => (path ? `${path}/${entry.name}` : entry.name))
+      }, [searchActive, search, hideCode, entries, path])
+
       const selectAllVisible = useCallback(() => {
         setSelected(new Set(visiblePaths))
       }, [visiblePaths])
@@ -1506,14 +1514,6 @@ window.__ModuleLoader__.load({
           reportFailure(cause)
         }
       }, [selectedPaths, t, showToast, runBatch, reportFailure])
-
-      const visiblePaths = useMemo(() => {
-        if (searchActive) {
-          const resultsRaw = search?.results ?? []
-          return (hideCode ? resultsRaw.filter((result) => !isTransientFile(result)) : resultsRaw).map((result) => result.path)
-        }
-        return entries.map((entry) => (path ? `${path}/${entry.name}` : entry.name))
-      }, [searchActive, search, hideCode, entries, path])
 
       const confirmDialog = useCallback(async (value) => {
         const current = dialog
