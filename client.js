@@ -156,6 +156,15 @@ window.__ModuleLoader__.load({
       'error.code.too-large': '文件过大，无法在此预览',
       'error.code.unknown-action': '未知操作',
       'error.code.root-unreadable': '产物根目录无法读取，请检查配置的 root 路径',
+      'error.code.update-failed': '更新失败，请检查网络或稍后重试',
+      'version.label': '版本 v{v}',
+      'action.update': '更新',
+      'action.updateTitle': '发现新版本 v{v}，点击更新',
+      'notice.upToDate': '已是最新版本 v{v}',
+      'notice.updateStarted': '已开始更新到 v{v}，完成后请重启 DSH 生效',
+      'notice.updateDone': '更新命令已执行，请重启 DSH 生效',
+      'error.updateFailed': '更新失败：{message}',
+      'error.versionCheck': '检查更新失败：{message}',
     }
 
     const en = {
@@ -279,6 +288,15 @@ window.__ModuleLoader__.load({
       'error.code.too-large': 'The file is too large to preview here',
       'error.code.unknown-action': 'Unknown action',
       'error.code.root-unreadable': 'The artifacts root is not readable; check the configured root',
+      'error.code.update-failed': 'Update failed; check your network or try again later',
+      'version.label': 'v{v}',
+      'action.update': 'Update',
+      'action.updateTitle': 'Version v{v} is available — click to update',
+      'notice.upToDate': 'Already on the latest version v{v}',
+      'notice.updateStarted': 'Updating to v{v}; restart DSH to apply once it finishes',
+      'notice.updateDone': 'Update command finished; restart DSH to apply',
+      'error.updateFailed': 'Update failed: {message}',
+      'error.versionCheck': 'Version check failed: {message}',
     }
 
     function interpolate(template, params) {
@@ -464,6 +482,34 @@ window.__ModuleLoader__.load({
     /** Current artifacts-root configuration, as the host resolves it. */
     async function fetchConfig() {
       const response = await fetch(new URL(`${API}.config`, window.location.origin), { method: 'GET' })
+      const body = await response.json().catch(() => undefined)
+      if (!response.ok || body?.ok !== true) {
+        const error = new Error(body?.error ?? `HTTP ${response.status}`)
+        error.code = body?.code
+        throw error
+      }
+      return body
+    }
+
+    /** Current plugin version plus the latest version known upstream (possibly remote). */
+    async function fetchVersionInfo() {
+      const response = await fetch(new URL(`${API}.version`, window.location.origin), { method: 'GET' })
+      const body = await response.json().catch(() => undefined)
+      if (!response.ok || body?.ok !== true) {
+        const error = new Error(body?.error ?? `HTTP ${response.status}`)
+        error.code = body?.code
+        throw error
+      }
+      return body
+    }
+
+    /** Run the plugin's update command on the host; resolves when it has been dispatched. */
+    async function postUpdate() {
+      const response = await fetch(new URL(`${API}.update`, window.location.origin), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      })
       const body = await response.json().catch(() => undefined)
       if (!response.ok || body?.ok !== true) {
         const error = new Error(body?.error ?? `HTTP ${response.status}`)
@@ -672,6 +718,10 @@ window.__ModuleLoader__.load({
 .dsha-batch-check{width:15px;height:15px;accent-color:var(--dsw-alias-brand-primary);cursor:pointer}
 .dsha-card .dsha-batch-check{position:absolute;top:10px;left:10px;z-index:2}
 .dsha-row.dsha-batch-active{grid-template-columns:16px minmax(0,1fr) 92px 132px auto}
+.dsha-version{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dsha-btn-update{border-color:transparent;color:#fff;background:linear-gradient(135deg,#16a34a,#22c55e);font-weight:600;position:relative;box-shadow:0 1px 6px rgba(34,197,94,.35)}
+.dsha-btn-update:hover{filter:brightness(1.07);background:linear-gradient(135deg,#16a34a,#22c55e)}
+.dsha-btn-update .dsha-dot{width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.35);animation:dsha-pulse 1.4s ease-in-out infinite}
 `
 
     // --- shared bits --------------------------------------------------------------
@@ -1141,6 +1191,8 @@ window.__ModuleLoader__.load({
       const [loading, setLoading] = useState(true)
       const [error, setError] = useState(null)
       const [rootInfo, setRootInfo] = useState(null)
+      const [versionInfo, setVersionInfo] = useState(null)
+      const [updating, setUpdating] = useState(false)
       const [view, setView] = useState(() => {
         try { return window.localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'card' } catch { return 'card' }
       })
@@ -1219,6 +1271,38 @@ window.__ModuleLoader__.load({
           .catch(() => { /* the header still works; the dialog shows the failure */ })
         return () => { alive = false }
       }, [])
+
+      // Installed version (from the host module) plus any newer version the
+      // host learnt from the upstream registry / GitHub. Drives the badge and
+      // the Update button in the title bar.
+      useEffect(() => {
+        let alive = true
+        fetchVersionInfo()
+          .then((info) => { if (alive) setVersionInfo({ current: info.current, latest: info.latest, hasUpdate: info.hasUpdate === true }) })
+          .catch(() => { /* the badge simply stays hidden when the route is absent */ })
+        return () => { alive = false }
+      }, [])
+
+      /** Kick off the plugin update on the host, then tell the user to restart. */
+      const runUpdate = useCallback(async () => {
+        if (updating) return
+        const target = versionInfo?.latest ?? ''
+        setUpdating(true)
+        try {
+          await postUpdate()
+          showToast(target !== ''
+            ? interpolate(t('notice.updateStarted'), { v: target })
+            : t('notice.updateDone'))
+        } catch (cause) {
+          const code = cause?.code
+          const localized = code !== undefined && code !== null ? t(`error.code.${code}`) : undefined
+          showToast(localized !== undefined && !localized.startsWith('error.code.')
+            ? localized
+            : interpolate(t('error.updateFailed'), { message: cause instanceof Error ? cause.message : String(cause) }))
+        } finally {
+          setUpdating(false)
+        }
+      }, [updating, versionInfo, t, showToast])
 
       /** Save a new root and wait until the restarted host serves it. */
       const saveRoot = useCallback(async (value) => {
@@ -1568,6 +1652,21 @@ window.__ModuleLoader__.load({
               jsx('span', { className: 'dsha-subtitle', title: rootInfo?.root ?? '', children: rootInfo?.root !== undefined ? `${t('panel.subtitle')} · ${rootInfo.root}` : t('panel.subtitle') }),
             ] }),
             jsxs('div', { className: 'dsha-header-actions', children: [
+              versionInfo !== null && versionInfo.current !== undefined && versionInfo.current !== ''
+                ? jsx('span', { className: 'dsha-version', title: versionInfo.latest !== undefined ? `${versionInfo.current} → ${versionInfo.latest}` : versionInfo.current, children: '🏷 ' + interpolate(t('version.label'), { v: versionInfo.current }) })
+                : null,
+              versionInfo !== null && versionInfo.hasUpdate === true
+                ? jsx('button', {
+                    className: 'dsha-btn dsha-btn-update',
+                    onClick: () => void runUpdate(),
+                    disabled: updating,
+                    title: interpolate(t('action.updateTitle'), { v: versionInfo.latest ?? '' }),
+                    children: [
+                      jsx('span', { className: 'dsha-dot' }),
+                      updating ? t('action.working') : `⬆ ${t('action.update')} v${versionInfo.latest ?? ''}`,
+                    ],
+                  })
+                : null,
               jsx('button', { className: 'dsha-btn', onClick: askSettings, title: t('settings.title'), 'aria-label': t('settings.title'), children: '⚙' }),
               jsx('button', { className: 'dsha-btn', onClick: openTrash, title: t('trash.open'), 'aria-label': t('trash.open'), children: '🗑' }),
               jsx('button', {

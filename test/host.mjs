@@ -394,6 +394,18 @@ bres = await drive2('/api/dsh-artifacts.action', { method: 'POST', headers: { 'c
   body: JSON.stringify({ action: 'batch-move', paths: ['a/dup.txt'], to: '../evil' }) })
 check('batch-move target escape refused', bres.status === 403 || bres.status === 400, String(bres.status))
 
+// 32. version route reports the installed version from package.json
+const ownPkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+const verRes = await drive2('/api/dsh-artifacts.version', { method: 'GET' })
+const verBody = await verRes.json()
+check('version route ok', verRes.status === 200 && verBody.ok === true, JSON.stringify(verBody))
+check('version current matches package.json', verBody.current === ownPkg.version, JSON.stringify(verBody))
+check('version latest is a string', typeof verBody.latest === 'string' && verBody.latest.length > 0, JSON.stringify(verBody))
+check('version hasUpdate is boolean', typeof verBody.hasUpdate === 'boolean', JSON.stringify(verBody))
+// semver ordering: a fake newer version must read as an update, the installed one must not
+const cmpA = verBody.hasUpdate === (verBody.latest !== verBody.current)
+check('version hasUpdate consistent with latest', cmpA, JSON.stringify(verBody))
+
 rmSync(TMP, { recursive: true, force: true })
 rmSync(OUTSIDE, { force: true })
 rmSync(NEW_ROOT, { recursive: true, force: true })

@@ -22,6 +22,7 @@ import { existsSync, readdirSync, mkdirSync } from 'node:fs'
 import { join, resolve as resolvePath, sep, dirname, basename } from 'node:path'
 import { homedir } from 'node:os'
 import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
 /** Cordis plugin name. */
 export const name = 'dsh-artifacts'
@@ -175,6 +176,86 @@ function rootResolution(config) {
 /** The configured root, falling back sensibly when the default is missing. */
 function rootOf(config) {
   return rootResolution(config).root
+}
+
+/**
+ * This plugin's own package metadata (name + version). Resolved relative to
+ * this module file, which sits at the package root, so it works however the
+ * plugin is installed (npm, GitHub tarball, or a local directory row).
+ */
+async function readOwnPackage() {
+  const here = dirname(fileURLToPath(import.meta.url))
+  const raw = await readFile(join(here, 'package.json'), 'utf8')
+  const pkg = JSON.parse(raw)
+  return {
+    name: typeof pkg.name === 'string' ? pkg.name : 'dsh-artifacts',
+    version: typeof pkg.version === 'string' ? pkg.version : '0.0.0',
+  }
+}
+
+/** Numeric-aware semver comparison: negative when a < b, 0 when equal, positive when a > b. */
+function compareSemver(a, b) {
+  const pa = String(a).replace(/^v/u, '').split('.').map((n) => Number.parseInt(n, 10) || 0)
+  const pb = String(b).replace(/^v/u, '').split('.').map((n) => Number.parseInt(n, 10) || 0)
+  const len = Math.max(pa.length, pb.length)
+  for (let i = 0; i < len; i += 1) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (d !== 0) return d
+  }
+  return 0
+}
+
+/**
+ * The newest published version of the plugin, from the scoped npm package on
+ * the public registry. The package name is scoped (`@<owner>/<name>`), so the
+ * registry URL needs the `@` and `/` percent-encoded. Returns undefined when
+ * the network or registry is unreachable — the caller falls back to "unknown".
+ */
+async function fetchLatestVersion(packageName) {
+  const encoded = packageName.replace('/', '%2f')
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 6000)
+  try {
+    const response = await fetch(`https://registry.npmjs.org/${encoded}/latest`, {
+      headers: { accept: 'application/json' },
+      signal: controller.signal,
+    })
+    if (!response.ok) return undefined
+    const body = await response.json()
+    return typeof body.version === 'string' ? body.version : undefined
+  } catch {
+    return undefined
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Install the newest published version of `packageName` into `installDir`.
+ *
+ * Runs `npm install <name>@latest --no-save` in the plugin's own install
+ * directory so the loader picks up the new files on the next DSH restart.
+ * Resolves once the child exits 0; rejects with the captured stderr otherwise.
+ * Uses the public registry explicitly because the machine default is a
+ * read-only mirror.
+ */
+function runNpmInstall(packageName, installDir) {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+    const child = spawn(npmCmd, ['install', `${packageName}@latest`, '--no-save', '--registry', 'https://registry.npmjs.org'], {
+      cwd: installDir,
+      shell: process.platform === 'win32',
+      windowsHide: true,
+      env: process.env,
+    })
+    let stderr = ''
+    child.stderr?.on('data', (chunk) => { stderr += String(chunk) })
+    child.on('error', (error) => rejectPromise(new ArtifactsError(500, 'update-failed', error.message)))
+    child.on('close', (code) => {
+      if (code === 0) resolvePromise()
+      else rejectPromise(new ArtifactsError(500, 'update-failed', stderr.trim() || `npm exited with code ${code}`))
+    })
+  })
 }
 
 /** Whether a path is fully qualified (absolute) on this platform. */
@@ -965,6 +1046,44 @@ export function apply(ctx, config = {}) {
       try {
         const body = await readJsonBody(request)
         return json(await applyAction(root, body))
+      } catch (error) {
+        return errorResponse(error)
+      }
+    },
+  })
+
+  // Installed version + the newest published version (best-effort; the badge
+  // is hidden entirely when this route is absent on an older host).
+  register({
+    path: '/api/dsh-artifacts.version',
+    methods: ['GET', 'HEAD'],
+    requestBody: 'buffered',
+    fetch: async (request) => {
+      try {
+        if (request.method === 'HEAD') return new Response(null, { status: 200 })
+        const pkg = await readOwnPackage()
+        const latest = await fetchLatestVersion(pkg.name)
+        const hasUpdate = latest !== undefined && compareSemver(latest, pkg.version) > 0
+        return json({ ok: true, current: pkg.version, latest: latest ?? pkg.version, hasUpdate })
+      } catch (error) {
+        return errorResponse(error)
+      }
+    },
+  })
+
+  // One-click update: reinstall the newest published version from the registry
+  // into the running plugin's install directory via npm. The response is sent
+  // as soon as the command is dispatched; the UI asks the user to restart DSH.
+  register({
+    path: '/api/dsh-artifacts.update',
+    methods: ['POST'],
+    requestBody: 'buffered',
+    fetch: async (request) => {
+      try {
+        const pkg = await readOwnPackage()
+        const installDir = dirname(fileURLToPath(import.meta.url))
+        await runNpmInstall(pkg.name, installDir)
+        return json({ ok: true, package: pkg.name })
       } catch (error) {
         return errorResponse(error)
       }
