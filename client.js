@@ -1155,6 +1155,9 @@ window.__ModuleLoader__.load({
         const done = await copyText(prompt)
         setCopied(done ? 'ok' : 'fail')
       }
+      const livePrompt = (typeof root === 'string' && root !== '')
+        ? interpolate(prompt, { root })
+        : prompt
       const quote = jsx('div', {
         className: 'dsha-guide-quote',
         title: t('guide.copy'),
@@ -1165,9 +1168,6 @@ window.__ModuleLoader__.load({
         onKeyDown: (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); void copy() } },
         children: livePrompt,
       })
-      const livePrompt = (typeof root === 'string' && root !== '')
-        ? interpolate(prompt, { root })
-        : prompt
       const copiedLine = copied === 'ok'
         ? jsx('div', { className: 'dsha-guide-text', children: `✅ ${t('guide.copied')}` })
         : copied === 'fail' ? jsx('div', { className: 'dsha-guide-text dsha-error', children: t('guide.copyFailed') }) : null
