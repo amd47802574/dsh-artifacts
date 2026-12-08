@@ -1017,7 +1017,7 @@ export function apply(ctx, config = {}) {
           return json({ ok: true, root: saved })
         }
         if (request.method === 'HEAD') return new Response(null, { status: 200 })
-        return json({ ok: true, root, source, exists: existsSync(root) })
+        return json({ ok: true, root, source, exists: existsSync(root), home: homedir() })
       } catch (error) {
         return errorResponse(error)
       }

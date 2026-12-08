@@ -335,6 +335,21 @@ window.__ModuleLoader__.load({
       ))
     }
 
+    // Show a path under the user's home as ~/... so the guide reads the same on
+    // every machine (e.g. C:\Users\me\.dsh\artifacts -> ~/.dsh/artifacts).
+    function shortenHome(value, home) {
+      if (typeof value !== 'string' || value === '') return value
+      if (typeof home !== 'string' || home === '') return value
+      const normalizedHome = home.replace(/[\\/]+$/u, '')
+      const normalizedValue = value.replace(/\\/gu, '/')
+      const normalizedHomeSlash = normalizedHome.replace(/\\/gu, '/')
+      if (normalizedValue === normalizedHomeSlash) return '~'
+      if (normalizedValue.startsWith(normalizedHomeSlash + '/')) {
+        return '~' + normalizedValue.slice(normalizedHomeSlash.length)
+      }
+      return value
+    }
+
     // --- file kinds & artwork --------------------------------------------------
 
     const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.ico', '.avif'])
@@ -1149,15 +1164,16 @@ window.__ModuleLoader__.load({
      * root, so DSH has to be told (via a global rule) to write there. Copy varies
      * by locale and by the folder configured above; the logic stays fixed.
      */
-    function UsageGuide({ t, root, prompt, compact }) {
+    function UsageGuide({ t, root, home, prompt, compact }) {
       const [copied, setCopied] = useState(null)
+      const shownRoot = shortenHome(root, home)
+      const livePrompt = (typeof shownRoot === 'string' && shownRoot !== '')
+        ? interpolate(prompt, { root: shownRoot })
+        : prompt
       const copy = async () => {
-        const done = await copyText(prompt)
+        const done = await copyText(livePrompt)
         setCopied(done ? 'ok' : 'fail')
       }
-      const livePrompt = (typeof root === 'string' && root !== '')
-        ? interpolate(prompt, { root })
-        : prompt
       const quote = jsx('div', {
         className: 'dsha-guide-quote',
         title: t('guide.copy'),
@@ -1256,7 +1272,7 @@ window.__ModuleLoader__.load({
             }),
             error !== null ? jsx('div', { className: 'dsha-modal-body dsha-error', children: error }) : null,
             jsx('div', { className: 'dsha-modal-body', children: t('settings.hint') }),
-            jsx(UsageGuide, { t, root: rootInfo?.root, prompt: t('guide.prompt') }),
+            jsx(UsageGuide, { t, root: rootInfo?.root, home: rootInfo?.home, prompt: t('guide.prompt') }),
             jsxs('div', { className: 'dsha-modal-actions', children: [
               jsx('button', { className: 'dsha-btn', onClick: onDismiss, children: t('action.cancel') }),
               jsx('button', { className: 'dsha-btn dsha-btn-primary', disabled: busy, onClick: () => void save(), children: busy ? `… ${t('action.working')}` : `💾 ${t('settings.save')}` }),
@@ -2051,7 +2067,7 @@ window.__ModuleLoader__.load({
           onDismiss: dismissDialog,
           size: 'wide',
           children: jsxs(Fragment, { children: [
-            jsx(UsageGuide, { t, root: rootInfo?.root, prompt: t('guide.prompt'), compact: true }),
+            jsx(UsageGuide, { t, root: rootInfo?.root, home: rootInfo?.home, prompt: t('guide.prompt'), compact: true }),
             jsxs('div', { className: 'dsha-modal-actions', children: [
               jsx('button', { className: 'dsha-btn dsha-btn-primary', onClick: dismissDialog, children: t('guide.closed') }),
             ] }),
