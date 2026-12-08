@@ -402,8 +402,19 @@ check('version route ok', verRes.status === 200 && verBody.ok === true, JSON.str
 check('version current matches package.json', verBody.current === ownPkg.version, JSON.stringify(verBody))
 check('version latest is a string', typeof verBody.latest === 'string' && verBody.latest.length > 0, JSON.stringify(verBody))
 check('version hasUpdate is boolean', typeof verBody.hasUpdate === 'boolean', JSON.stringify(verBody))
-// semver ordering: a fake newer version must read as an update, the installed one must not
-const cmpA = verBody.hasUpdate === (verBody.latest !== verBody.current)
+// Semver ordering, not string inequality: once package.json is bumped past the
+// published latest, `latest !== current` holds while hasUpdate is correctly false.
+const semverNum = (v) => String(v).replace(/^v/u, '').split('.').map((part) => Number(part) || 0)
+const compareSemverForTest = (a, b) => {
+  const pa = semverNum(a)
+  const pb = semverNum(b)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (d !== 0) return d
+  }
+  return 0
+}
+const cmpA = verBody.hasUpdate === (compareSemverForTest(verBody.latest, verBody.current) > 0)
 check('version hasUpdate consistent with latest', cmpA, JSON.stringify(verBody))
 
 rmSync(TMP, { recursive: true, force: true })

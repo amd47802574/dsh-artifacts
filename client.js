@@ -143,6 +143,18 @@ window.__ModuleLoader__.load({
       'settings.placeholder': '例如 D:\\我的产物',
       'settings.save': '保存并切换',
       'settings.hint': '保存后立即生效；目录不存在时会自动创建',
+      'guide.title': '使用规则',
+      'guide.intro': '为什么目录里看不到 DSH 刚生成的文件？因为 DSH 默认把文件写进会话工作目录，产物管家只显示上面这个目录里的东西。想让两者对上，需要在 DSH 的全局规则里约定「产出文件统一存放目录」。',
+      'guide.step1': '装好后在 ~/.dsh/AGENTS.md 里加一条「产出文件统一存放目录」规则，让 DSH 把生成的交付文件都写进你在 ⚙ 里配置的目录，打开产物管家即可直接浏览管理。',
+      'guide.step2': '不必手动编辑文件，把下面这句话原样发给 DSH：',
+      'guide.prompt': '帮我增加一条全局规则：产出文件统一存放目录。本机所有新产出/生成的交付文件一律写入「{root}」；中间文件也先落在该目录内的子目录再整理；用户明确指定其他路径时以当次为准并说明实际位置。',
+      'guide.promptLevel': 'DSH 会自动写进 ~/.dsh/AGENTS.md 的「产出文件统一存放目录」小节（对本机以后每个会话都生效）。若只想让当前项目生效，把「全局规则」换成「工作区规则」即可。',
+      'guide.step3': '规则写好之后，新生成的产物会直接出现在上面配置的目录里，在这里即可浏览、预览、重命名、批量删除。',
+      'guide.copy': '复制这段话',
+      'guide.copied': '已复制，直接粘贴给 DSH 即可',
+      'guide.copyFailed': '复制失败，请手动选中文字复制',
+      'guide.closed': '知道了',
+      'guide.reopen': '使用规则',
       'error.rootSaved': '保存失败：{message}',
       'error.rootAbsolute': '请输入完整路径（如 D:\\我的产物 或 /home/me/产物）',
       'error.invalid-name.local': '名称含有本机不允许的字符',
@@ -278,6 +290,18 @@ window.__ModuleLoader__.load({
       'settings.placeholder': 'e.g. D:\\My Artifacts or /home/me/artifacts',
       'settings.save': 'Save and switch',
       'settings.hint': 'Applies immediately; a missing folder is created',
+      'guide.title': 'How to use',
+      'guide.intro': 'Why does a freshly generated file not show up here? Because DSH writes into the session working directory by default, while this panel only lists the folder configured above. To line them up, agree on a "deliverables go to one folder" global rule inside DSH.',
+      'guide.step1': 'After installing, add a "deliverables go to one folder" rule to ~/.dsh/AGENTS.md so DSH writes everything it generates into the folder you configured with ⚙ — then this panel browses and manages it directly.',
+      'guide.step2': 'No need to edit files by hand — send DSH this sentence verbatim:',
+      'guide.prompt': 'Add a global rule for me: keep all deliverables in one folder. On this machine every newly produced or generated deliverable must go into "{root}"; intermediate files land in a subfolder there first and get tidied afterwards; when I explicitly give another path, that path wins for that request and the actual location must be stated.',
+      'guide.promptLevel': 'DSH writes it into the "deliverables go to one folder" section of ~/.dsh/AGENTS.md, effective for every later session on this machine. Want it project-scoped instead? Swap "global rule" for "workspace rule".',
+      'guide.step3': 'Once the rule is in place, new deliverables appear in the configured folder and can be browsed, previewed, renamed and batch-deleted right here.',
+      'guide.copy': 'Copy this text',
+      'guide.copied': 'Copied — paste it to DSH',
+      'guide.copyFailed': 'Copy failed; select the text and copy it manually',
+      'guide.closed': 'Got it',
+      'guide.reopen': 'How to use',
       'error.rootSaved': 'Saving failed: {message}',
       'error.rootAbsolute': 'Enter a fully qualified path (e.g. D:\\My Artifacts or /home/me/artifacts)',
       'error.invalid-name.local': 'The name uses characters this machine does not allow',
@@ -721,7 +745,17 @@ window.__ModuleLoader__.load({
 .dsha-modal-body{font-size:12.5px;color:var(--dsw-alias-label-secondary);word-break:break-word}
 .dsha-modal-input{width:100%;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);border-radius:8px;padding:7px 10px;font-size:13px;outline:none}
 .dsha-modal-input:focus{border-color:var(--dsw-alias-brand-primary)}
+.dsha-modal-wide{width:min(560px,94vw);max-height:88vh;overflow:auto}
 .dsha-modal-actions{display:flex;justify-content:flex-end;gap:8px}
+.dsha-guide{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:10px 12px;display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto}
+.dsha-guide-head{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.dsha-guide-text{font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.6;word-break:break-word}
+.dsha-guide-step{font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.6;word-break:break-word;padding-left:20px;position:relative}
+.dsha-guide-step-num{position:absolute;left:0;top:0;width:16px;height:16px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;font-size:10px;display:flex;align-items:center;justify-content:center;margin-top:3px}
+.dsha-guide-quote{border-left:3px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2);border-radius:0 8px 8px 0;padding:8px 10px;font-size:12px;line-height:1.65;color:var(--dsw-alias-label-primary);word-break:break-word;user-select:text}
+.dsha-guide-quote[data-static=false]{cursor:pointer}
+.dsha-guide-quote[data-static=false]:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dsha-guide-actions{display:flex;gap:6px;flex-wrap:wrap}
 .dsha-toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--dsw-alias-toast-bg);color:var(--dsw-alias-toast-label);border-radius:10px;padding:7px 14px;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:120;max-width:80%;white-space:normal;word-break:break-word}
 .dsha-panel-icon-ring{display:block}
 .dsha-batch-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;margin-bottom:12px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:10px}
@@ -748,7 +782,7 @@ window.__ModuleLoader__.load({
       }, [enabled, onEscape])
     }
 
-    function Modal({ title, danger, onDismiss, autoFocusSelector, children }) {
+    function Modal({ title, danger, size, onDismiss, autoFocusSelector, children }) {
       useEscape(true, onDismiss)
       const panelRef = useRef(null)
       useEffect(() => {
@@ -760,7 +794,7 @@ window.__ModuleLoader__.load({
         onMouseDown: (event) => { if (event.target === event.currentTarget) onDismiss() },
         children: jsxs('div', {
           ref: panelRef,
-          className: 'dsha-modal',
+          className: size === 'wide' ? 'dsha-modal dsha-modal-wide' : 'dsha-modal',
           role: 'dialog',
           'aria-modal': true,
           'aria-label': title,
@@ -1086,6 +1120,84 @@ window.__ModuleLoader__.load({
 
     // --- settings modal -----------------------------------------------------------
 
+    /** Copy text to the clipboard, falling back to a hidden textarea when the API is blocked. */
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text)
+        return true
+      } catch {
+        try {
+          const area = document.createElement('textarea')
+          area.value = text
+          area.setAttribute('readonly', 'readonly')
+          area.style.position = 'fixed'
+          area.style.top = '0'
+          area.style.opacity = '0'
+          document.body.appendChild(area)
+          area.select()
+          const done = typeof document.execCommand === 'function' && document.execCommand('copy')
+          document.body.removeChild(area)
+          return done === true
+        } catch {
+          return false
+        }
+      }
+    }
+
+    /**
+     * The "how to use" block newcomers need: the panel only lists the configured
+     * root, so DSH has to be told (via a global rule) to write there. Copy varies
+     * by locale and by the folder configured above; the logic stays fixed.
+     */
+    function UsageGuide({ t, root, prompt, compact }) {
+      const [copied, setCopied] = useState(null)
+      const copy = async () => {
+        const done = await copyText(prompt)
+        setCopied(done ? 'ok' : 'fail')
+      }
+      const quote = jsx('div', {
+        className: 'dsha-guide-quote',
+        title: t('guide.copy'),
+        'data-static': 'false',
+        role: 'button',
+        tabIndex: 0,
+        onClick: () => void copy(),
+        onKeyDown: (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); void copy() } },
+        children: livePrompt,
+      })
+      const livePrompt = (typeof root === 'string' && root !== '')
+        ? interpolate(prompt, { root })
+        : prompt
+      const copiedLine = copied === 'ok'
+        ? jsx('div', { className: 'dsha-guide-text', children: `✅ ${t('guide.copied')}` })
+        : copied === 'fail' ? jsx('div', { className: 'dsha-guide-text dsha-error', children: t('guide.copyFailed') }) : null
+      const copyButton = jsx('button', { className: 'dsha-btn', onClick: () => void copy(), children: `📋 ${t('guide.copy')}` })
+      const numbered = (n, text) => jsxs('div', { className: 'dsha-guide-step', children: [
+        jsx('span', { className: 'dsha-guide-step-num', children: String(n) }),
+        text,
+      ] })
+      if (compact === true) {
+        return jsxs(Fragment, { children: [
+          numbered(1, t('guide.step2')),
+          quote,
+          copiedLine,
+          jsx('div', { className: 'dsha-guide-text', children: t('guide.promptLevel') }),
+          jsxs('div', { className: 'dsha-guide-actions', children: [copyButton] }),
+        ] })
+      }
+      return jsxs('div', { className: 'dsha-guide', children: [
+        jsx('div', { className: 'dsha-guide-head', children: `📘 ${t('guide.title')}` }),
+        jsx('div', { className: 'dsha-guide-text', children: t('guide.intro') }),
+        numbered(1, t('guide.step1')),
+        numbered(2, t('guide.step2')),
+        quote,
+        copiedLine,
+        jsx('div', { className: 'dsha-guide-text', children: t('guide.promptLevel') }),
+        numbered(3, t('guide.step3')),
+        jsxs('div', { className: 'dsha-guide-actions', children: [copyButton] }),
+      ] })
+    }
+
     /** Change the artifacts root: system picker or a typed full path. */
     function SettingsModal({ rootInfo, t, onPick, onSave, onDismiss }) {
       const [value, setValue] = useState(rootInfo?.root ?? '')
@@ -1123,6 +1235,7 @@ window.__ModuleLoader__.load({
       return jsx(Modal, {
         title: `⚙ ${t('settings.title')}`,
         onDismiss,
+        size: 'wide',
         children: jsxs(Fragment, {
           children: [
             jsxs('div', { className: 'dsha-modal-body', children: [
@@ -1143,6 +1256,7 @@ window.__ModuleLoader__.load({
             }),
             error !== null ? jsx('div', { className: 'dsha-modal-body dsha-error', children: error }) : null,
             jsx('div', { className: 'dsha-modal-body', children: t('settings.hint') }),
+            jsx(UsageGuide, { t, root: rootInfo?.root, prompt: t('guide.prompt') }),
             jsxs('div', { className: 'dsha-modal-actions', children: [
               jsx('button', { className: 'dsha-btn', onClick: onDismiss, children: t('action.cancel') }),
               jsx('button', { className: 'dsha-btn dsha-btn-primary', disabled: busy, onClick: () => void save(), children: busy ? `… ${t('action.working')}` : `💾 ${t('settings.save')}` }),
@@ -1468,6 +1582,9 @@ window.__ModuleLoader__.load({
         setDialog({ kind: 'mkdir' })
       }, [])
 
+      const askGuide = useCallback(() => {
+        setDialog({ kind: 'guide' })
+      }, [])
       const askSettings = useCallback(() => {
         setDialog({ kind: 'settings' })
       }, [])
@@ -1678,6 +1795,7 @@ window.__ModuleLoader__.load({
                     ],
                   })
                 : null,
+              jsx('button', { className: 'dsha-btn dsha-btn-icon', onClick: askGuide, title: t('guide.reopen'), 'aria-label': t('guide.reopen'), children: '❓' }),
               jsx('button', { className: 'dsha-btn dsha-btn-icon', onClick: askSettings, title: t('settings.title'), 'aria-label': t('settings.title'), children: '⚙' }),
               jsx('button', { className: 'dsha-btn dsha-btn-icon', onClick: openTrash, title: t('trash.open'), 'aria-label': t('trash.open'), children: '🗑' }),
               jsx('button', {
@@ -1926,6 +2044,18 @@ window.__ModuleLoader__.load({
           onPick: () => pickDirectory?.() ?? Promise.reject(new Error('picker unavailable')),
           onSave: saveRoot,
           onDismiss: dismissDialog,
+        }) : null,
+        dialog?.kind === 'guide' ? jsx(Modal, {
+          key: 'guide',
+          title: `📘 ${t('guide.title')}`,
+          onDismiss: dismissDialog,
+          size: 'wide',
+          children: jsxs(Fragment, { children: [
+            jsx(UsageGuide, { t, root: rootInfo?.root, prompt: t('guide.prompt'), compact: true }),
+            jsxs('div', { className: 'dsha-modal-actions', children: [
+              jsx('button', { className: 'dsha-btn dsha-btn-primary', onClick: dismissDialog, children: t('guide.closed') }),
+            ] }),
+          ] }),
         }) : null,
         dialog?.kind === 'trash' ? jsx(Modal, {
           title: `🗑 ${t('confirm.trash.title')}`, danger: false, onDismiss: dismissDialog,
