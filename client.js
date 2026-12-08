@@ -95,12 +95,12 @@ window.__ModuleLoader__.load({
       'confirm.trash.body.file': '将把文件「{name}」移入回收站，可随时恢复。',
       'confirm.trash.body.dir': '将把文件夹「{name}」及其全部内容移入回收站，可随时恢复。',
       'filter.label': '搜索',
-      'filter.placeholder': '搜索产物名…',
+      'filter.placeholder': '模糊搜索产物名…',
       'search.label': '搜索',
       'search.scope': '搜索整个产物库',
       'search.results': '{n} 个结果',
       'search.empty.title': '没有找到「{q}」',
-      'search.empty.hint': '换个关键词试试；搜索覆盖产物库的全部子目录',
+      'search.empty.hint': '换个关键词试试；支持模糊匹配（顺序字母、可容错），覆盖产物库全部子目录',
       'search.hint.truncated': '结果较多，仅显示前 {n} 条',
       'search.hint.scanned': '已扫描 {n} 项',
       'column.name': '名称',
@@ -242,12 +242,12 @@ window.__ModuleLoader__.load({
       'confirm.trash.body.file': 'The file "{name}" will be moved to the recycle bin and can be restored any time.',
       'confirm.trash.body.dir': 'The folder "{name}" and everything inside it will be moved to the recycle bin and can be restored any time.',
       'filter.label': 'Search',
-      'filter.placeholder': 'Search artifact names…',
+      'filter.placeholder': 'Fuzzy search names…',
       'search.label': 'Search',
       'search.scope': 'Searching the whole artifacts library',
       'search.results': '{n} results',
       'search.empty.title': 'Nothing matches "{q}"',
-      'search.empty.hint': 'Try another keyword; the search covers every subdirectory',
+      'search.empty.hint': 'Try another keyword; fuzzy matching is on (out-of-order letters, typos OK) across every subdirectory',
       'search.hint.truncated': 'Showing the first {n} matches',
       'search.hint.scanned': '{n} entries scanned',
       'column.name': 'Name',
@@ -589,17 +589,17 @@ window.__ModuleLoader__.load({
      */
     async function fetchSearchByWalk(query, limit, isStale) {
       const needle = query.trim().toLowerCase()
-      const results = []
-      let truncated = false
+      const pool = []
       let scanned = 0
       let dirs = 0
+      let capped = false
       const queue = [{ path: '', depth: 0 }]
       const MAX_DIRS = 80
       const MAX_SCAN = 6000
       const MAX_DEPTH = 8
       while (queue.length > 0) {
-        if (results.length >= limit || scanned >= MAX_SCAN || dirs >= MAX_DIRS) {
-          truncated = true
+        if (scanned >= MAX_SCAN || dirs >= MAX_DIRS) {
+          capped = true
           break
         }
         if (isStale()) return null
@@ -616,19 +616,17 @@ window.__ModuleLoader__.load({
           if (isStale()) return null
           scanned += 1
           const child = path === '' ? entry.name : `${path}/${entry.name}`
-          if (entry.name.toLowerCase().includes(needle)) {
-            results.push({
+          const score = fuzzyScore(entry.name, needle)
+          if (score >= 0) {
+            pool.push({
               name: entry.name,
               path: child,
               type: entry.type,
               size: entry.size,
               mtimeMs: entry.mtimeMs,
               hidden: entry.hidden,
+              score,
             })
-            if (results.length >= limit) {
-              truncated = true
-              break
-            }
           }
           // Never descend into symlinks: no loops, no escape.
           if (entry.type === 'directory' && depth < MAX_DEPTH) {
@@ -636,7 +634,47 @@ window.__ModuleLoader__.load({
           }
         }
       }
+      // Best matches first; ties keep discovery order for stable, predictable output.
+      pool.sort((a, b) => (b.score - a.score) || a.path.localeCompare(b.path))
+      const truncated = capped || pool.length > limit
+      const results = pool.slice(0, limit)
       return { ok: true, query, count: results.length, truncated, results }
+    }
+
+    /**
+     * Rank a name against a query (identical rules to the host route's
+     * fuzzyScore): exact > prefix > substring > subsequence; -1 = no match.
+     * Kept in lockstep with index.js so the fallback and the native route
+     * return the same set and order.
+     */
+    function fuzzyScore(name, query) {
+      const hay = String(name).toLowerCase()
+      const needle = String(query).toLowerCase()
+      if (needle === '') return -1
+      if (hay === needle) return 1000
+      const bare = hay.replace(/\.[^./]+$/u, '')
+      const at = hay.indexOf(needle)
+      if (at === 0 || bare === needle || bare.indexOf(needle) === 0) return 900
+      if (at > 0) return 800 - Math.min(at, 200)
+      let qi = 0
+      let first = -1
+      let last = -1
+      let gap = 0
+      let prev = -1
+      for (let hi = 0; hi < hay.length && qi < needle.length; hi++) {
+        if (hay[hi] === needle[qi]) {
+          if (first < 0) first = hi
+          if (prev >= 0) gap += hi - prev - 1
+          prev = hi
+          last = hi
+          qi += 1
+        }
+      }
+      if (qi < needle.length) return -1
+      const span = last - first + 1
+      const coverage = needle.length / span
+      const startPenalty = Math.min(first, 40)
+      return Math.round(400 + coverage * 300 - gap * 2 - startPenalty)
     }
 
     /** Windows-reserved characters a fresh name must not carry. */

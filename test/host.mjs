@@ -417,6 +417,37 @@ const compareSemverForTest = (a, b) => {
 const cmpA = verBody.hasUpdate === (compareSemverForTest(verBody.latest, verBody.current) > 0)
 check('version hasUpdate consistent with latest', cmpA, JSON.stringify(verBody))
 
+// 27. fuzzy search: scattered subsequence + prefix ranking, case-insensitive
+{
+  // Arrange a small dedicated tree so ranks are unambiguous.
+  mkdirSync(join(TMP, 'fuzzy'), { recursive: true })
+  writeFileSync(join(TMP, 'fuzzy', 'quarterly-report-2024.xlsx'), 'x')
+  writeFileSync(join(TMP, 'fuzzy', 'RECEIPT.pdf'), 'x')
+  writeFileSync(join(TMP, 'fuzzy', 'budget.txt'), 'x')
+
+  // Exact-first: query "budget" must rank budget.txt at the top.
+  let fb = await (await drive('/api/dsh-artifacts.search?query=budget', { method: 'GET' })).json()
+  check('fuzzy exact name ranks first', fb.results[0]?.name === 'budget.txt', JSON.stringify(fb.results.map((r) => r.name)))
+
+  // Subsequence: "qrtr" -> q..r..t..r spanning quarterly-report… must be found.
+  fb = await (await drive('/api/dsh-artifacts.search?query=qrtr', { method: 'GET' })).json()
+  check('fuzzy subsequence finds scattered match', fb.results.some((r) => r.name === 'quarterly-report-2024.xlsx'), JSON.stringify(fb.results.map((r) => r.name)))
+
+  // Typo tolerance in spirit: letters out of adjacency "rcpt" -> RECEIPT.pdf.
+  fb = await (await drive('/api/dsh-artifacts.search?query=rcpt', { method: 'GET' })).json()
+  check('fuzzy finds RECEIPT via subsequence', fb.results.some((r) => r.name === 'RECEIPT.pdf'), JSON.stringify(fb.results.map((r) => r.name)))
+
+  // Substring still ranks above a mere subsequence when both match.
+  writeFileSync(join(TMP, 'fuzzy', 'bud.txt'), 'x') // 'bud' is a prefix of bud.txt + a subsequence of budget.txt
+  fb = await (await drive('/api/dsh-artifacts.search?query=bud', { method: 'GET' })).json()
+  const budNames = fb.results.map((r) => r.name)
+  check('fuzzy prefix beats subsequence', budNames.indexOf('bud.txt') !== -1 && budNames.indexOf('bud.txt') < budNames.indexOf('budget.txt'), JSON.stringify(budNames))
+
+  // A query with no characters in common returns nothing.
+  fb = await (await drive('/api/dsh-artifacts.search?query=zzzzz', { method: 'GET' })).json()
+  check('fuzzy no-match returns empty', fb.count === 0, JSON.stringify(fb))
+}
+
 rmSync(TMP, { recursive: true, force: true })
 rmSync(OUTSIDE, { force: true })
 rmSync(NEW_ROOT, { recursive: true, force: true })

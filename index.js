@@ -43,6 +43,45 @@ const MAX_SEARCH_SCAN = 20000
 /** A search never descends deeper than this many directory levels. */
 const MAX_SEARCH_DEPTH = 12
 
+/**
+ * Rank a file/folder name against a query. Returns a score (higher is a better
+ * match) or -1 when the name does not match at all. This drives fuzzy search:
+ * an exact name beats a prefix, which beats a substring, which beats a
+ * subsequence ("scattered" characters in order), which beats a loose
+ * subsequence with gaps. Case-insensitive; works for CJK and latin alike.
+ */
+function fuzzyScore(name, query) {
+  const hay = String(name).toLowerCase()
+  const needle = String(query).toLowerCase()
+  if (needle === '') return -1
+  if (hay === needle) return 1000
+  const bare = hay.replace(/\.[^./]+$/u, '') // ignore the extension for prefix/substring boosts
+  const idx = hay.indexOf(needle)
+  if (idx === 0 || bare === needle || bare.indexOf(needle) === 0) return 900
+  if (idx > 0) return 800 - Math.min(idx, 200)
+  // Subsequence: every query char appears in order. Tighter runs score higher.
+  let qi = 0
+  let first = -1
+  let last = -1
+  let gap = 0
+  let prev = -1
+  for (let hi = 0; hi < hay.length && qi < needle.length; hi++) {
+    if (hay[hi] === needle[qi]) {
+      if (first < 0) first = hi
+      if (prev >= 0) gap += hi - prev - 1
+      prev = hi
+      last = hi
+      qi += 1
+    }
+  }
+  if (qi < needle.length) return -1
+  const span = last - first + 1
+  const coverage = needle.length / span // 1.0 = fully contiguous
+  const startPenalty = Math.min(first, 40)
+  return Math.round(400 + coverage * 300 - gap * 2 - startPenalty)
+}
+
+
 /** The file route refuses to serve anything bigger than this. */
 const MAX_FILE_BYTES = 128 * 1024 * 1024
 
@@ -458,11 +497,11 @@ function extnameLower(target) {
  */
 async function searchNames(root, rawQuery, limit) {
   const needle = String(rawQuery).trim().toLowerCase()
-  const results = []
+  const pool = []
   let scanned = 0
-  let truncated = false
+  let scanTruncated = false
 
-  const record = async (dirent, childRel) => {
+  const record = async (dirent, childRel, score) => {
     let size
     let mtimeMs
     try {
@@ -472,20 +511,21 @@ async function searchNames(root, rawQuery, limit) {
     } catch {
       /* a vanished entry still matches; the metadata is best-effort */
     }
-    results.push({
+    pool.push({
       name: dirent.name,
       path: childRel,
       type: dirent.isDirectory() ? 'directory' : dirent.isSymbolicLink() ? 'symlink' : 'file',
       size,
       mtimeMs,
       hidden: /^\./u.test(dirent.name),
+      score,
     })
   }
 
   const walk = async (dir, rel, depth) => {
-    if (truncated) return
+    if (scanTruncated) return
     if (depth > MAX_SEARCH_DEPTH || scanned >= MAX_SEARCH_SCAN) {
-      truncated = true
+      scanTruncated = true
       return
     }
     let dirents
@@ -495,16 +535,17 @@ async function searchNames(root, rawQuery, limit) {
       return // an unreadable subtree is skipped, not fatal
     }
     for (const dirent of dirents) {
-      if (results.length >= limit || scanned >= MAX_SEARCH_SCAN) {
-        truncated = true
+      if (scanned >= MAX_SEARCH_SCAN) {
+        scanTruncated = true
         return
       }
       scanned += 1
       const childRel = rel === '' ? dirent.name : `${rel}/${dirent.name}`
       // The bin is invisible to search: it is reached only through its view.
       if (rel === '' && dirent.name === TRASH_DIRNAME) continue
-      const matches = dirent.name.toLowerCase().includes(needle)
-      if (matches) await record(dirent, childRel)
+      // Fuzzy match: exact/prefix/substring rank above scattered subsequences.
+      const score = fuzzyScore(dirent.name, needle)
+      if (score >= 0) await record(dirent, childRel, score)
       // Only real directories descend; symlinked ones are matched but not entered.
       if (dirent.isDirectory() && !dirent.isSymbolicLink()) {
         await walk(join(dir, dirent.name), childRel, depth + 1)
@@ -513,6 +554,10 @@ async function searchNames(root, rawQuery, limit) {
   }
 
   await walk(root, '', 0)
+  // Best matches first; ties keep discovery order for stable, predictable output.
+  pool.sort((a, b) => (b.score - a.score) || a.path.localeCompare(b.path))
+  const truncated = scanTruncated || pool.length > limit
+  const results = pool.slice(0, limit)
   return { ok: true, query: String(rawQuery), count: results.length, truncated, scanned, results }
 }
 
