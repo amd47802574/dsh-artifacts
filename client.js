@@ -1724,11 +1724,13 @@ window.__ModuleLoader__.load({
 
       const visiblePaths = useMemo(() => {
         if (searchActive) {
+          // Search always covers every file: the hide-code toggle only declutters
+          // directory listings, never filters deliverable files out of results.
           const resultsRaw = search?.results ?? []
-          return (hideCode ? resultsRaw.filter((result) => !isTransientFile(result)) : resultsRaw).map((result) => result.path)
+          return resultsRaw.map((result) => result.path)
         }
         return entries.map((entry) => (path ? `${path}/${entry.name}` : entry.name))
-      }, [searchActive, search, hideCode, entries, path])
+      }, [searchActive, search, entries, path])
 
       const selectAllVisible = useCallback(() => {
         setSelected(new Set(visiblePaths))
@@ -2004,9 +2006,9 @@ window.__ModuleLoader__.load({
                   jsx('button', { className: 'dsha-btn dsha-btn-primary', onClick: () => void runSearch(query), children: `⟳ ${t('action.retry')}` }),
                 ] })
               }
-              const resultsRaw = search?.results ?? []
-              const results = hideCode ? resultsRaw.filter((result) => !isTransientFile(result)) : resultsRaw
-              const searchHidden = resultsRaw.length - results.length
+              // Search returns every matching file by name; the hide-code toggle
+              // is a directory-listing declutter and must not hide deliverables here.
+              const results = search?.results ?? []
               if (results.length === 0) {
                 return jsxs('div', { className: 'dsha-state', children: [
                   jsx('div', { className: 'dsha-empty-emoji', children: '🔍' }),
@@ -2021,7 +2023,6 @@ window.__ModuleLoader__.load({
                     jsx('span', { className: 'dsha-stat-pill', children: `🔍 ${interpolate(t('search.results'), { n: results.length })}` }),
                     jsx('span', { className: 'dsha-subtitle', children: t('search.scope') }),
                     search?.truncated === true ? jsx('span', { className: 'dsha-subtitle', children: `⚠️ ${interpolate(t('search.hint.truncated'), { n: 200 })}` }) : null,
-                    searchHidden > 0 ? jsx('span', { className: 'dsha-subtitle', children: `🙈 ${interpolate(t('hint.codeHidden'), { n: searchHidden })}` }) : null,
                     jsx('button', { className: 'dsha-btn', style: { marginLeft: 'auto' }, onClick: () => setFilter(''), children: `${t('action.clearFilter')}「${query}」` }),
                   ] }),
                   view === 'card'
