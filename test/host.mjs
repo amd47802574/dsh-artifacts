@@ -196,6 +196,24 @@ res = await drive('/api/dsh-artifacts.search?query=', { method: 'GET' })
 body = await res.json()
 check('empty query zero results', body.ok === true && body.count === 0)
 
+// 17b. a too-deep subtree must NOT abort the walk (regression: the depth cap used
+// to poison the whole traversal, so late-sorted shallow files went missing)
+const DEEP = join(TMP, 'aaa-deep')
+let deepDir = DEEP
+for (let i = 0; i < 14; i += 1) deepDir = join(deepDir, `level-${i}`) // 15 levels: beyond MAX_SEARCH_DEPTH
+mkdirSync(deepDir, { recursive: true })
+writeFileSync(join(deepDir, 'how-deep.txt'), 'x')
+mkdirSync(join(TMP, '教程笔记'), { recursive: true })
+writeFileSync(join(TMP, '教程笔记', '如何入门.md'), '# hi')
+res = await drive('/api/dsh-artifacts.search?query=' + encodeURIComponent('如何'), { method: 'GET' })
+body = await res.json()
+check('deep subtree does not abort the walk', body.ok === true && body.results.some((r) => r.path === '教程笔记/如何入门.md'), JSON.stringify(body).slice(0, 240))
+check('deep skip flagged (truncated + depthCapped)', body.truncated === true && body.depthCapped === true, `truncated=${body.truncated} depthCapped=${body.depthCapped}`)
+res = await drive('/api/dsh-artifacts.search?query=how-deep', { method: 'GET' })
+body = await res.json()
+check('beyond-depth names stay out of reach', body.count === 0, JSON.stringify(body).slice(0, 240))
+rmSync(DEEP, { recursive: true, force: true })
+
 // 18. symlinked directories are matched by name but never followed (no escape, no loops)
 try {
   const fsp = await import('node:fs/promises')

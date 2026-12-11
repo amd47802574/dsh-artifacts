@@ -37,10 +37,18 @@ const MAX_ENTRIES = 2000
 /** One search answers with at most this many matches. */
 const MAX_SEARCH_RESULTS = 200
 
-/** A search never inspects more entries than this before giving up. */
-const MAX_SEARCH_SCAN = 20000
+/**
+ * A search never inspects more entries than this before giving up. Large but
+ * honest libraries (tens of thousands of files) must stay searchable, so the
+ * budget is generous; exhausting it still answers, flagged `scanCapped`.
+ */
+const MAX_SEARCH_SCAN = 60000
 
-/** A search never descends deeper than this many directory levels. */
+/**
+ * A search never descends deeper than this many directory levels. Going past
+ * it skips only that subtree and keeps walking its siblings, flagged
+ * `depthCapped` — a deep directory must never abort the whole walk.
+ */
 const MAX_SEARCH_DEPTH = 12
 
 /**
@@ -491,15 +499,18 @@ function extnameLower(target) {
  * Case-insensitive name search across the whole tree.
  *
  * Directory symlinks and junctions are never followed (no loops, no escape);
- * the links themselves still match by name. Two hard caps keep a huge or
- * pathological tree from running away: one on inspected entries, one on the
- * number of answers, and either cut reports `truncated`.
+ * the links themselves still match by name. Three caps keep a huge or
+ * pathological tree from running away: inspected entries (`scanCapped`),
+ * descent depth (`depthCapped` — only the too-deep subtree is skipped, the
+ * rest of the walk continues), and the number of answers; any cut reports
+ * `truncated`.
  */
 async function searchNames(root, rawQuery, limit) {
   const needle = String(rawQuery).trim().toLowerCase()
   const pool = []
   let scanned = 0
-  let scanTruncated = false
+  let scanCapped = false
+  let depthCapped = false
 
   const record = async (dirent, childRel, score) => {
     let size
@@ -523,9 +534,13 @@ async function searchNames(root, rawQuery, limit) {
   }
 
   const walk = async (dir, rel, depth) => {
-    if (scanTruncated) return
-    if (depth > MAX_SEARCH_DEPTH || scanned >= MAX_SEARCH_SCAN) {
-      scanTruncated = true
+    if (scanned >= MAX_SEARCH_SCAN) {
+      scanCapped = true
+      return
+    }
+    // Too deep: skip only this subtree; siblings and shallower branches go on.
+    if (depth > MAX_SEARCH_DEPTH) {
+      depthCapped = true
       return
     }
     let dirents
@@ -536,7 +551,7 @@ async function searchNames(root, rawQuery, limit) {
     }
     for (const dirent of dirents) {
       if (scanned >= MAX_SEARCH_SCAN) {
-        scanTruncated = true
+        scanCapped = true
         return
       }
       scanned += 1
@@ -556,9 +571,9 @@ async function searchNames(root, rawQuery, limit) {
   await walk(root, '', 0)
   // Best matches first; ties keep discovery order for stable, predictable output.
   pool.sort((a, b) => (b.score - a.score) || a.path.localeCompare(b.path))
-  const truncated = scanTruncated || pool.length > limit
+  const truncated = scanCapped || depthCapped || pool.length > limit
   const results = pool.slice(0, limit)
-  return { ok: true, query: String(rawQuery), count: results.length, truncated, scanned, results }
+  return { ok: true, query: String(rawQuery), count: results.length, truncated, scanned, scanCapped, depthCapped, results }
 }
 
 /** Open one path with the OS default application, or reveal it in the file manager. */

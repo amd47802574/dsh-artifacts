@@ -102,6 +102,7 @@ window.__ModuleLoader__.load({
       'search.empty.title': '没有找到「{q}」',
       'search.empty.hint': '换个关键词试试；支持模糊匹配（顺序字母、可容错），覆盖产物库全部子目录',
       'search.hint.truncated': '结果较多，仅显示前 {n} 条',
+      'search.hint.incomplete': '部分子目录未扫描（层级过深或条目超限），结果可能不全（已扫描 {n} 项）',
       'search.hint.scanned': '已扫描 {n} 项',
       'column.name': '名称',
       'column.size': '大小',
@@ -249,6 +250,7 @@ window.__ModuleLoader__.load({
       'search.empty.title': 'Nothing matches "{q}"',
       'search.empty.hint': 'Try another keyword; fuzzy matching is on (out-of-order letters, typos OK) across every subdirectory',
       'search.hint.truncated': 'Showing the first {n} matches',
+      'search.hint.incomplete': 'Some subtrees were not scanned (too deep or over budget); results may be incomplete ({n} entries scanned)',
       'search.hint.scanned': '{n} entries scanned',
       'column.name': 'Name',
       'column.size': 'Size',
@@ -593,10 +595,11 @@ window.__ModuleLoader__.load({
       let scanned = 0
       let dirs = 0
       let capped = false
+      let depthCapped = false
       const queue = [{ path: '', depth: 0 }]
-      const MAX_DIRS = 80
-      const MAX_SCAN = 6000
-      const MAX_DEPTH = 8
+      const MAX_DIRS = 300
+      const MAX_SCAN = 15000
+      const MAX_DEPTH = 12
       while (queue.length > 0) {
         if (scanned >= MAX_SCAN || dirs >= MAX_DIRS) {
           capped = true
@@ -629,16 +632,17 @@ window.__ModuleLoader__.load({
             })
           }
           // Never descend into symlinks: no loops, no escape.
-          if (entry.type === 'directory' && depth < MAX_DEPTH) {
-            queue.push({ path: child, depth: depth + 1 })
+          if (entry.type === 'directory') {
+            if (depth < MAX_DEPTH) queue.push({ path: child, depth: depth + 1 })
+            else depthCapped = true
           }
         }
       }
       // Best matches first; ties keep discovery order for stable, predictable output.
       pool.sort((a, b) => (b.score - a.score) || a.path.localeCompare(b.path))
-      const truncated = capped || pool.length > limit
+      const truncated = capped || depthCapped || pool.length > limit
       const results = pool.slice(0, limit)
-      return { ok: true, query, count: results.length, truncated, results }
+      return { ok: true, query, count: results.length, truncated, scanCapped: capped, depthCapped, scanned, results }
     }
 
     /**
@@ -2014,6 +2018,9 @@ window.__ModuleLoader__.load({
                   jsx('div', { className: 'dsha-empty-emoji', children: '🔍' }),
                   jsx('div', { className: 'dsha-empty-title', children: interpolate(t('search.empty.title'), { q: query }) }),
                   jsx('div', { className: 'dsha-empty-hint', children: t('search.empty.hint') }),
+                  search?.truncated === true
+                    ? jsx('div', { className: 'dsha-empty-hint', children: `⚠️ ${interpolate(t('search.hint.incomplete'), { n: search?.scanned ?? 0 })}` })
+                    : null,
                   jsx('button', { className: 'dsha-btn', onClick: () => setFilter(''), children: t('action.clearFilter') }),
                 ] })
               }
@@ -2022,7 +2029,11 @@ window.__ModuleLoader__.load({
                   jsxs('div', { className: 'dsha-search-band', children: [
                     jsx('span', { className: 'dsha-stat-pill', children: `🔍 ${interpolate(t('search.results'), { n: results.length })}` }),
                     jsx('span', { className: 'dsha-subtitle', children: t('search.scope') }),
-                    search?.truncated === true ? jsx('span', { className: 'dsha-subtitle', children: `⚠️ ${interpolate(t('search.hint.truncated'), { n: 200 })}` }) : null,
+                    search?.truncated === true ? jsx('span', { className: 'dsha-subtitle', children: `⚠️ ${
+                      (search?.scanCapped === true || search?.depthCapped === true) && results.length < 200
+                        ? interpolate(t('search.hint.incomplete'), { n: search?.scanned ?? 0 })
+                        : interpolate(t('search.hint.truncated'), { n: 200 })
+                    }` }) : null,
                     jsx('button', { className: 'dsha-btn', style: { marginLeft: 'auto' }, onClick: () => setFilter(''), children: `${t('action.clearFilter')}「${query}」` }),
                   ] }),
                   view === 'card'
